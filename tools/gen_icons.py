@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Generate all derived icon assets from assets/icon.svg at build time.
+"""Generate PS5 homescreen icon assets from the active profile's icon.
 
-The master SVG is a full-bleed sphere with no padding and no background, so
-every generated asset gets a dark background and ~10% padding added.
+The default master SVG (assets/icon.svg) is a full-bleed sphere with no padding
+and no background, so it gets a dark background and ~10% padding added. Custom
+profile SVGs without the master <defs> layout are rendered directly, and
+pre-rendered PNG icons are copied as-is.
 
 Outputs:
   assets/icon0.png                        PS5 homescreen icon (512x512)
@@ -10,6 +12,7 @@ Outputs:
 Rendering: rsvg-convert when available (installed in the ps5-webkit-autoloader-sdk
 docker image), qlmanage as the built-in macOS fallback. Run via `make icons`.
 """
+import argparse
 import os
 import re
 import shutil
@@ -17,8 +20,9 @@ import subprocess
 import sys
 import tempfile
 
+from profile_config import load_profile
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-MASTER = os.path.join(ROOT, "assets", "icon.svg")
 ICON0 = os.path.join(ROOT, "assets", "icon0.png")
 
 VIEWBOX = 1024
@@ -38,7 +42,7 @@ def build_wrapper_svg(master_src):
     defs = re.search(r"<defs>(.*?)</defs>", master_src, re.S)
     art = re.search(r"</defs>(.*?)</svg>", master_src, re.S)
     if not defs or not art:
-        sys.exit("Error: could not parse master icon.svg (defs/art not found).")
+        return None
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<svg xmlns="http://www.w3.org/2000/svg" '
@@ -96,24 +100,42 @@ def find_renderer():
     )
 
 
-def main():
-    with open(MASTER, "r") as f:
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Generate PS5 icon0.png for the active build profile.")
+    parser.add_argument("--input", default=None, help="Source SVG or PNG path (defaults to active profile icon).")
+    parser.add_argument("--output", default=ICON0, help="Output PNG path (default: assets/icon0.png).")
+    args = parser.parse_args(argv)
+
+    source = args.input or load_profile()["icon_path"]
+    output = args.output
+    os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
+
+    if source.lower().endswith(".png"):
+        shutil.copyfile(source, output)
+        print(f"Copied PNG icon asset from {os.path.relpath(source, ROOT)}:")
+        print(f"  {os.path.relpath(output, ROOT)} ({os.path.getsize(output)} bytes)")
+        return 0
+
+    with open(source, "r", encoding="utf-8") as f:
         master_src = f.read()
 
-    wrapper = build_wrapper_svg(master_src)
+    wrapper = build_wrapper_svg(master_src) if os.path.abspath(source) == os.path.join(ROOT, "assets", "icon.svg") else None
     render = find_renderer()
 
     with tempfile.TemporaryDirectory(prefix="wkal-icon-") as tmp:
-        wrapper_path = os.path.join(tmp, "icon-bg.svg")
-        with open(wrapper_path, "w") as f:
-            f.write(wrapper)
+        if wrapper is not None:
+            svg_to_render = os.path.join(tmp, "icon-bg.svg")
+            with open(svg_to_render, "w", encoding="utf-8") as f:
+                f.write(wrapper)
+        else:
+            svg_to_render = source
 
         # PS5 homescreen icon (512x512)
-        with open(ICON0, "wb") as f:
-            f.write(render(wrapper_path, 512))
+        with open(output, "wb") as f:
+            f.write(render(svg_to_render, 512))
 
-    print("Generated icon assets from assets/icon.svg:")
-    print(f"  {os.path.relpath(ICON0, ROOT)} ({os.path.getsize(ICON0)} bytes)")
+    print(f"Generated icon assets from {os.path.relpath(source, ROOT)}:")
+    print(f"  {os.path.relpath(output, ROOT)} ({os.path.getsize(output)} bytes)")
     return 0
 
 

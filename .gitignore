@@ -8,6 +8,7 @@ include/file_registry.h
 include/file_registry.c
 include/.file_registry.stamp
 include/wkali_version.h
+include/wkali_profile.h
 assets/param.json
 assets/icon0.png
 frontend/installer-page/logo.svg

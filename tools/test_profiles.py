@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Verify build profile validation, isolation, and multi-shortcut generation."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.join(ROOT, "tools")
+LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
+sys.path.insert(0, TOOLS)
+
+import gen_version
+import profile_config
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def expect_profile_error(fn, label):
+    try:
+        fn()
+    except profile_config.ProfileError:
+        return
+    raise AssertionError(f"Expected ProfileError for {label}")
+
+
+def main():
+    # 1. Checked-in profiles must validate cleanly and avoid upstream collisions.
+    checked_in = profile_config.validate_all_profiles()
+    checked_in_ids = {p["id"] for p in checked_in}
+    require("kstuff-ng" in checked_in_ids, "default kstuff-ng profile missing")
+    require("pswloader" in checked_in_ids, "pswloader profile missing")
+
+    default = profile_config.load_profile("kstuff-ng", env={})
+    require(default["app_name"] == "kstuff-ng", f"unexpected app_name: {default['app_name']}")
+    require(default["title_id"] == "WKKS00001", f"unexpected title_id: {default['title_id']}")
+    require(default["port"] == 18182, f"unexpected port: {default['port']}")
+    require(default["thread_name"] == "wkks.elf", f"unexpected thread_name: {default['thread_name']}")
+    require(default["elf_prefix"] == "webkit-autoloader-kstuff-ng", f"unexpected elf_prefix: {default['elf_prefix']}")
+    require(default["payload"]["process_name"] == "kstuff.elf", "unexpected payload process_name")
+    require(default["payload"]["deduplicate"] is True, "kstuff-ng must deduplicate")
+
+    psw = profile_config.load_profile("pswloader", env={})
+    require(psw["app_name"] == "PSWloader", f"unexpected app_name: {psw['app_name']}")
+    require(psw["title_id"] == "WKPW00001", f"unexpected title_id: {psw['title_id']}")
+    require(psw["port"] == 18183, f"unexpected port: {psw['port']}")
+    require(psw["thread_name"] == "wkpw.elf", f"unexpected thread_name: {psw['thread_name']}")
+    require(psw["elf_prefix"] == "webkit-autoloader-pswloader", f"unexpected elf_prefix: {psw['elf_prefix']}")
+    require(psw["payload"]["repo"] == "mr-Native/PSWloader", "unexpected pswloader repo")
+    require(psw["payload"]["asset"] == "PSWloader.elf", "unexpected pswloader asset")
+
+    # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
+    overridden = profile_config.load_profile("kstuff-ng", env={"KSTUFF_TAG": "v9.99"})
+    require(overridden["payload"]["tag"] == "v9.99", "KSTUFF_TAG override failed")
+    require(overridden["payload"]["sha256"] == "", "stale SHA-256 must be cleared on tag override")
+
+    with tempfile.TemporaryDirectory(prefix="wkal-profiles-") as tmp:
+        # 2. Custom local-payload profile end-to-end (header, param.json, deps, page, registry).
+        payload_bytes = b"\x7fELFdummy-custom-payload"
+        payload_sha = hashlib.sha256(payload_bytes).hexdigest()
+        local_payload = os.path.join(tmp, "ftpsrv.elf")
+        with open(local_payload, "wb") as f:
+            f.write(payload_bytes)
+
+        custom_profile_path = os.path.join(tmp, "ftpsrv.json")
+        custom_data = {
+            "id": "ftpsrv",
+            "app_name": "FTP & Tools '26",
+            "title_id": "WKFT00001",
+            "port": 19183,
+            "thread_name": "wkft.elf",
+            "icon": "assets/icon.svg",
+            "payload": {
+                "name": "ftpsrv",
+                "process_name": "ftpsrv.elf",
+                "path": local_payload,
+                "sha256": payload_sha,
+                "deduplicate": False,
+            },
+        }
+        with open(custom_profile_path, "w", encoding="utf-8") as f:
+            json.dump(custom_data, f)
+
+        custom = profile_config.load_profile(custom_profile_path, env={})
+        require(custom["id"] == "ftpsrv", "custom id mismatch")
+        require(custom["port"] == 19183, "custom port mismatch")
+        require(custom["launcher_name"] == "ftpsrv-launcher.elf", "custom launcher_name mismatch")
+        require(custom["payload"]["source"] == "local", "expected local payload source")
+        require(custom["payload"]["deduplicate"] is False, "expected deduplicate=False")
+
+        # Generated C profile header
+        header_path = os.path.join(tmp, "wkali_profile.h")
+        changed = profile_config.sync_profile_header(custom, dest=header_path)
+        require(changed is True, "first sync_profile_header should write file")
+        require(
+            profile_config.sync_profile_header(custom, dest=header_path) is False,
+            "second sync_profile_header should be a no-op",
+        )
+        with open(header_path, encoding="utf-8") as f:
+            hdr = f.read()
+        for snippet in (
+            '#define WKAL_PROFILE_ID "ftpsrv"',
+            '#define WKAL_APP_NAME "FTP & Tools \'26"',
+            '#define WKAL_TITLE_ID "WKFT00001"',
+            "#define WKALI_PORT 19183",
+            '#define WKALI_THREAD_NAME "wkft.elf"',
+            '#define WKAL_PAYLOAD_NAME "ftpsrv"',
+            '#define WKAL_PAYLOAD_PROCESS_NAME "ftpsrv.elf"',
+            "#define WKAL_PAYLOAD_DEDUP 0",
+        ):
+            require(snippet in hdr, f"missing in generated wkali_profile.h: {snippet}")
+
+        # Generated param.json
+        param_bytes = gen_version.render_param_json(custom, {"title": "0.9.1"})
+        param = json.loads(param_bytes.decode("utf-8"))
+        require(param["titleId"] == "WKFT00001", "param.json titleId mismatch")
+        require(
+            param["deeplinkUri"] == "http://127.0.0.1:19183/app/index.html",
+            "param.json deeplinkUri mismatch",
+        )
+        require(
+            param["localizedParameters"]["en-US"]["titleName"] == "FTP & Tools '26 v0.9.1",
+            "param.json titleName mismatch",
+        )
+
+        # download_deps.sh local payload verification (good and bad SHA-256)
+        env = os.environ.copy()
+        env["PROFILE"] = custom_profile_path
+        subprocess.run(["bash", os.path.join(TOOLS, "download_deps.sh")], cwd=ROOT, env=env, check=True)
+
+        bad_env = env.copy()
+        bad_env["PAYLOAD_SHA256"] = "0" * 64
+        bad_run = subprocess.run(
+            ["bash", os.path.join(TOOLS, "download_deps.sh")],
+            cwd=ROOT,
+            env=bad_env,
+            capture_output=True,
+            text=True,
+        )
+        require(bad_run.returncode != 0, "download_deps.sh must reject mismatched local payload SHA-256")
+
+        # Modular page + file registry generation with custom profile
+        page_dir = os.path.join(tmp, "page")
+        launcher_dummy = os.path.join(tmp, "ftpsrv-launcher.elf")
+        with open(launcher_dummy, "wb") as f:
+            f.write(b"\x7fELFlauncher")
+        subprocess.run(
+            [
+                sys.executable,
+                os.path.join(TOOLS, "build_modular_page.py"),
+                "--output-dir", page_dir,
+                "--loader-dir", LOADER,
+                "--version", "0.9.1-test",
+                "--build-time", "2026-12-17 UTC",
+                "--profile", custom_profile_path,
+                "--elfldr-bin", launcher_dummy,
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        with open(os.path.join(page_dir, "index.html"), encoding="utf-8") as f:
+            page_html = f.read()
+        require("FTP &amp; Tools &#x27;26 v0.9.1-test" in page_html, "HTML title not escaped properly")
+        require('appName: "FTP & Tools \'26"' in page_html, "JS appName missing in autoloader index")
+        require('payloadName: "ftpsrv"' in page_html, "JS payloadName missing in autoloader index")
+        require('ELFLDR_ELF: "shared/ftpsrv-launcher.elf"' in page_html, "custom launcher filename missing")
+        require("kstuff-ng" not in page_html, "kstuff-ng leaked into custom profile page")
+
+        stage_dir = os.path.join(tmp, "dist")
+        os.makedirs(os.path.join(stage_dir, "app", "0.9.1-test"))
+        shutil.copy2(os.path.join(ROOT, "frontend", "installer-page", "index.html"), os.path.join(stage_dir, "index.html"))
+        shutil.copy2(os.path.join(ROOT, "assets", "icon.svg"), os.path.join(stage_dir, "logo.svg"))
+        shutil.copy2(os.path.join(ROOT, "frontend", "pointer", "index.html"), os.path.join(stage_dir, "app", "index.html"))
+        shutil.copytree(page_dir, os.path.join(stage_dir, "app", "0.9.1-test"), dirs_exist_ok=True)
+
+        reg_env = env.copy()
+        reg_env["BUILD_VERSION"] = "0.9.1-test"
+        reg_h = os.path.join(tmp, "file_registry.h")
+        reg_c = os.path.join(tmp, "file_registry.c")
+        subprocess.run(
+            [sys.executable, os.path.join(TOOLS, "gen_file_registry.py"), stage_dir, reg_h, reg_c],
+            cwd=ROOT,
+            env=reg_env,
+            check=True,
+        )
+        with open(os.path.join(stage_dir, "cache.appcache"), encoding="utf-8") as f:
+            manifest = f.read()
+        require("# FTP & Tools '26 v0.9.1-test" in manifest, "custom app_name missing from AppCache manifest")
+        require("/app/0.9.1-test/shared/ftpsrv-launcher.elf" in manifest, "custom launcher missing from manifest")
+
+        # 3. Negative validation checks
+        def write_variant(name, mutate):
+            d = json.loads(json.dumps(custom_data))
+            mutate(d)
+            p = os.path.join(tmp, name)
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            return p
+
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_tid.json", lambda d: d.update(title_id="bad")), env={}),
+            "invalid title_id",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_port.json", lambda d: d.update(port=80)), env={}),
+            "privileged port",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_thread.json", lambda d: d.update(thread_name="waytoolongthreadname.elf")), env={}),
+            "overlong thread_name",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_sha.json", lambda d: d["payload"].update(sha256="xyz")), env={}),
+            "invalid sha256",
+        )
+
+        # Collision checks in validate_all_profiles
+        col_dir = os.path.join(tmp, "collisions")
+        os.makedirs(col_dir)
+        upstream_collision = json.loads(json.dumps(custom_data))
+        upstream_collision["title_id"] = "WKAL00001"
+        with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(upstream_collision, f)
+        expect_profile_error(
+            lambda: profile_config.validate_all_profiles(col_dir),
+            "upstream title_id collision",
+        )
+
+        upstream_port_col = json.loads(json.dumps(custom_data))
+        upstream_port_col["port"] = 18181
+        with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(upstream_port_col, f)
+        expect_profile_error(
+            lambda: profile_config.validate_all_profiles(col_dir),
+            "upstream port collision",
+        )
+
+        # Duplicate port across two profiles
+        with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(custom_data, f)
+        second = json.loads(json.dumps(custom_data))
+        second["id"] = "other"
+        second["title_id"] = "WKOT00001"
+        second["thread_name"] = "wkot.elf"
+        with open(os.path.join(col_dir, "b.json"), "w", encoding="utf-8") as f:
+            json.dump(second, f)
+        expect_profile_error(
+            lambda: profile_config.validate_all_profiles(col_dir),
+            "duplicate port between two profiles",
+        )
+
+    print("Profile checks passed: validation, upstream isolation, custom shortcut staging and collision guards.")
+
+
+if __name__ == "__main__":
+    main()

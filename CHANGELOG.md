@@ -9,8 +9,17 @@ All notable changes to this project will be documented in this file.
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
 * Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
+* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.3` profile (`WKPW00001`, port `18183`).
 
 ### Changed
+* Give the default `kstuff-ng` shortcut its own PS5 identity (`kstuff-ng`,
+  Title ID `WKKS00001`, AppCache port `18182`, installer thread `wkks.elf`) so
+  it coexists side by side with the upstream `WebKit Autoloader` (`WKAL00001` /
+  `18181`) without overwriting it.
+* Added build profiles (`profiles/*.json`, selected via `PROFILE=<name>`) to
+  build independent homescreen shortcuts for other embedded ELF payloads
+  (GitHub release or local ELF), each with its own Title ID, loopback port,
+  icon, and one-shot launcher.
 * The homescreen app now starts **kstuff-ng** directly from an embedded one-shot
   launcher. There is no runtime elfldr daemon, no payload socket, and no
   `autoload.txt`/Payload Manager flow.

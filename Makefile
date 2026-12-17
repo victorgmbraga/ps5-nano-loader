@@ -1,4 +1,4 @@
-# Native installer for the offline homescreen app.
+# Native installer for offline PS5 WebKit shortcut apps.
 PYTHON := python3
 LOADER ?= $(if $(wildcard third_party/ps5-webkit-remote-loader/installer/common/common.mk),third_party/ps5-webkit-remote-loader,../..)
 INSTALLER_COMMON := $(LOADER)/installer/common
@@ -17,19 +17,36 @@ COMMON_SRCS := $(filter-out $(INSTALLER_COMMON)/webkit_cleaner.c,$(INSTALLER_COM
 SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c $(COMMON_SRCS)
 ELF := installer.elf
 
+# Active build profile (profiles/<name>.json or path to a JSON profile).
+PROFILE ?= kstuff-ng
+export PROFILE
+PROFILE_HEADER := include/wkali_profile.h
+
+ifneq ($(filter-out clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
+PROFILE_ID := $(shell $(PYTHON) tools/profile_config.py --sync-header --get id)
+ifeq ($(PROFILE_ID),)
+$(error Invalid or unknown PROFILE '$(PROFILE)'. Check profiles/*.json)
+endif
+PROFILE_FILE := $(shell $(PYTHON) tools/profile_config.py --get source_path)
+PROFILE_ICON := $(shell $(PYTHON) tools/profile_config.py --get icon_path)
+PAYLOAD_BIN := $(shell $(PYTHON) tools/profile_config.py --get payload_dest)
+PAYLOAD_LAUNCHER := $(shell $(PYTHON) tools/profile_config.py --get launcher_bin)
+PAYLOAD_LAUNCHER_NAME := $(shell $(PYTHON) tools/profile_config.py --get launcher_name)
+else
+PROFILE_ID := $(shell $(PYTHON) tools/profile_config.py --get id 2>/dev/null)
+PROFILE_FILE := $(shell $(PYTHON) tools/profile_config.py --get source_path 2>/dev/null)
+PROFILE_ICON := $(shell $(PYTHON) tools/profile_config.py --get icon_path 2>/dev/null)
+PAYLOAD_BIN := $(shell $(PYTHON) tools/profile_config.py --get payload_dest 2>/dev/null)
+PAYLOAD_LAUNCHER := $(shell $(PYTHON) tools/profile_config.py --get launcher_bin 2>/dev/null)
+PAYLOAD_LAUNCHER_NAME := $(shell $(PYTHON) tools/profile_config.py --get launcher_name 2>/dev/null)
+endif
+
 # One version per make invocation, including dirty-tree builds.
 ifndef BUILD_VERSION
 BUILD_VERSION := $(shell $(PYTHON) tools/gen_version.py --print)
 endif
 export BUILD_VERSION
 
-# Modular homescreen page carrying autoloader.js and the embedded kstuff-ng
-# launcher.
-KSTUFF_TAG ?= v1.05
-KSTUFF_BIN := build/deps/kstuff.elf
-KSTUFF_LAUNCHER := build/deps/kstuff-launcher.elf
-KSTUFF_LAUNCHER_NAME := kstuff-launcher.elf
-export KSTUFF_TAG
 APP_PAGE := build/autoloader/index.html
 STAGE := frontend/dist
 REGISTRY := include/file_registry.h include/file_registry.c
@@ -44,6 +61,9 @@ endif
 
 all: $(ELF)
 
+profile:
+	$(PYTHON) tools/profile_config.py --sync-header --json
+
 version:
 	$(PYTHON) tools/gen_version.py
 
@@ -51,6 +71,7 @@ print-version:
 	@echo $(BUILD_VERSION)
 
 test:
+	$(PYTHON) tools/test_profiles.py
 	$(PYTHON) tools/test_modular_build.py
 	$(PYTHON) tools/test_http_policy.py
 	$(PYTHON) tools/test_webkit_cleaner.py
@@ -62,32 +83,35 @@ test-native:
 	$(PYTHON) $(LOADER)/tools/installer_common_test.py
 
 icons: $(ICONS) $(INSTALLER_LOGO)
-assets/icon0.png: assets/icon.svg tools/gen_icons.py
+assets/icon0.png: $(PROFILE_ICON) $(PROFILE_HEADER) tools/gen_icons.py
 	$(PYTHON) tools/gen_icons.py
 
-$(INSTALLER_LOGO): assets/icon.svg
-	cp $< $@
+$(INSTALLER_LOGO): $(PROFILE_ICON) $(PROFILE_HEADER)
+	@case "$(PROFILE_ICON)" in \
+	  *.svg) cp "$(PROFILE_ICON)" $@ ;; \
+	  *) cp assets/icon.svg $@ ;; \
+	esac
 
 payload-deps:
 	./tools/download_deps.sh
 
-$(KSTUFF_BIN): tools/download_deps.sh
+$(PAYLOAD_BIN): $(PROFILE_FILE) tools/download_deps.sh
 	./tools/download_deps.sh
 	@test -s $@
 
-$(KSTUFF_LAUNCHER): $(KSTUFF_BIN) launcher/bootstrap.c tools/build_kstuff_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
-	./tools/build_kstuff_launcher.sh
+$(PAYLOAD_LAUNCHER): $(PAYLOAD_BIN) $(PROFILE_HEADER) launcher/bootstrap.c tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
+	./tools/build_launcher.sh
 
-# Homescreen page: kstuff-ng is embedded in the launcher, so there is no target
-# payload and no runtime listener.
-page: $(KSTUFF_LAUNCHER)
+# Homescreen page: the profile's payload is embedded in the one-shot launcher,
+# so there is no target payload socket and no runtime listener.
+page: $(PAYLOAD_LAUNCHER) $(PROFILE_HEADER)
 	@mkdir -p build/autoloader
 	$(PYTHON) tools/build_modular_page.py \
 	    --output-dir build/autoloader \
 	    --loader-dir $(LOADER) \
 	    --version $(BUILD_VERSION) \
-	    --elfldr-name $(KSTUFF_LAUNCHER_NAME) \
-	    --elfldr-bin $(KSTUFF_LAUNCHER)
+	    --elfldr-name $(PAYLOAD_LAUNCHER_NAME) \
+	    --elfldr-bin $(PAYLOAD_LAUNCHER)
 
 registry: version page $(INSTALLER_LOGO)
 	rm -rf $(STAGE)
@@ -105,7 +129,8 @@ dev: page
 	$(PYTHON) -m http.server 8123 --bind 127.0.0.1 --directory build/autoloader
 
 clean:
-	rm -rf $(STAGE) build/autoloader
-	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(KSTUFF_LAUNCHER)
+	rm -rf $(STAGE) build/autoloader build/launcher
+	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(PROFILE_HEADER) \
+	      assets/param.json $(ICONS) $(INSTALLER_LOGO) $(PAYLOAD_LAUNCHER)
 
-.PHONY: all version print-version test test-native icons payload-deps page registry dev clean
+.PHONY: all profile version print-version test test-native icons payload-deps page registry dev clean

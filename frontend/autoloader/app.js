@@ -23,13 +23,15 @@
   var bar = element('div', 'progressBar', progress);
   var label = element('div', 'progressLabel', progress);
   var config = window.WKAL_PAGE || {};
+  var appName = config.appName || 'WebKit Autoloader';
+  var payloadName = config.payloadName || appName;
   if (config.version) {
-    document.title = 'WebKit Autoloader v' + config.version + ' by PLK' +
+    document.title = appName + ' v' + config.version +
       (config.buildTime ? ' (built ' + config.buildTime + ')' : '');
   }
   var footer = element('div', 'footer', document.body);
-  element('div', 'buildInfo', footer, 'WebKit Autoloader' +
-    (config.version ? ' v' + config.version : '') + ' by PLK' +
+  element('div', 'buildInfo', footer, appName +
+    (config.version ? ' v' + config.version : '') +
     (config.buildTime ? ' (built ' + config.buildTime + ')' : ''));
   var source = element('div', 'sourceInfo', footer, 'This project is free and open source: ');
   var link = element('a', 'sourceLink', source, 'github.com/victorgmbraga/ps5-webkit-autoloader');
@@ -54,7 +56,7 @@
     if (summary) {
       finished = true;
       if (Number(summary[1]) !== 0) update(percent, 'Autoload failed. See the log above.', 'error');
-      else update(100, 'kstuff-ng launcher started.', 'done');
+      else update(100, payloadName + ' launcher started.', 'done');
       return;
     }
     if (/queue stopped:/.test(text)) {
@@ -68,8 +70,8 @@
       return;
     }
     if (finished) return;
-    if (/kstuff-ng launcher embedded/i.test(text)) update(95, 'Starting kstuff-ng...');
-    else if (/Wobkot Relapse completed|Created bin thread|kernel exploit complete, we are root/i.test(text)) update(90, 'Starting kstuff-ng...');
+    if (/launcher embedded/i.test(text)) update(95, 'Starting ' + payloadName + '...');
+    else if (/Wobkot Relapse completed|Created bin thread|kernel exploit complete, we are root/i.test(text)) update(90, 'Starting ' + payloadName + '...');
     else if (/Achieved jailbreak|ps9_stage4.*PASS/i.test(text)) update(80, 'Privileges ready...');
     else if (/Achieved (?:unrestricted kernel RW|kernel ARW)|ps8_stage3.*PASS/i.test(text)) update(65, 'Kernel read/write ready...');
     else if (/Wobkot Relapse|===RELAPSE===|kernel exploit starting/i.test(text)) update(40, 'Starting kernel exploit...');

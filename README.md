@@ -19,8 +19,9 @@ WebKit exploits are usually loaded by pointing your PS5's DNS at some server hos
 This autoloader does it differently:
 
 - **Self-contained cache, no third-party DNS.** After a one-time install, all files are cached straight on your PS5. There is no external server to go down or change behind your back.
-- **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch "WebKit Autoloader" from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
+- **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch **kstuff-ng** from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
 - **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process.
+- **Coexists with the upstream autoloader.** The default `kstuff-ng` profile uses its own PS5 Title ID (`WKKS00001`) and loopback AppCache port (`18182`), so installing it does not overwrite the upstream `WebKit Autoloader` (`WKAL00001` / `18181`). You can also define additional build profiles under `profiles/` to generate independent homescreen shortcuts for other payloads.
 
 > Wobkot supports firmwares **3.00–13.60**, while **kstuff-ng** itself only runs on firmwares supported by the bundled kstuff-ng release.
 
@@ -30,10 +31,11 @@ This is a fork of [itsPLK/ps5-webkit-autoloader](https://github.com/itsPLK/ps5-w
 
 | | Upstream | This fork |
 |---|---|---|
-| **After the exploit** | Starts an `elfldr` daemon on port 9021 and sends your payloads through Payload Manager or `autoload.txt` | Launches **kstuff-ng** from an embedded one-shot launcher; no daemon, no open port, no payload config |
-| **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | kstuff-ng only, pinned (v1.05) and SHA-256 verified at build time |
+| **After the exploit** | Starts an `elfldr` daemon on port 9021 and sends your payloads through Payload Manager or `autoload.txt` | Launches the profile's embedded payload from a one-shot launcher (default: **kstuff-ng**); no daemon, no open port, no payload config |
+| **Homescreen identity** | `WebKit Autoloader` (`WKAL00001`, AppCache port `18181`) | Own identity per profile (default: `kstuff-ng`, `WKKS00001`, port `18182`) — coexists with upstream without overwriting it |
+| **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | One embedded payload per shortcut profile under `profiles/` (default: kstuff-ng `v1.05`, SHA-256 verified at build time) |
 | **First install** | Already jailbroken, or PC host (`webkit-autoloader-host.py`/`.exe` + DNS) | Already jailbroken only; the PC host path was removed |
-| **Release assets** | Installer ELF + PC host | Installer ELF only |
+| **Release assets** | Installer ELF + PC host | Installer ELF only (`webkit-autoloader-<profile>_v*.elf`) |
 
 The installer is also hardened:
 
@@ -49,14 +51,14 @@ If you need Payload Manager, `autoload.txt`, or a first install without an exist
 
 You need an existing jailbreak to send the installer ELF.
 
-1. Download `webkit-autoloader-installer_vX.Y.Z.elf` from the [Releases](https://github.com/victorgmbraga/ps5-webkit-autoloader/releases) page.
+1. Download `webkit-autoloader-kstuff-ng_vX.Y.Z-<sha>.elf` from the [Releases](https://github.com/victorgmbraga/ps5-webkit-autoloader/releases) page.
 2. Send it to your PS5 with your existing payload loader (for example `elfldr`).
-3. The installer opens the browser to cache the homescreen page, creates the **WebKit Autoloader** app, and exits.
-4. **Reboot once**, then launch **WebKit Autoloader** from the homescreen.
+3. The installer opens the browser to cache the homescreen page, creates the **kstuff-ng** app (`WKKS00001`), and exits.
+4. **Reboot once**, then launch **kstuff-ng** from the homescreen.
 
 ## How to Use
 
-After the one-time install, just launch **WebKit Autoloader** from the homescreen. It runs the WebKit exploit and starts **kstuff-ng** automatically; there is no payload configuration and no runtime payload socket.
+After the one-time install, just launch **kstuff-ng** from the homescreen. It runs the WebKit exploit and starts **kstuff-ng** automatically; there is no payload configuration and no runtime payload socket.
 
 ## Additional Info
 
@@ -80,14 +82,55 @@ The build pins the kstuff-ng v1.05 release asset and verifies its SHA-256 before
 
 If you want to create or test your own WebKit payloads, check out [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader), which this project is based on. It lets you send and run JavaScript payloads directly over the network on port 9027.
 
-Build the installer with `./build_release.sh` (Docker required). The modular
+Build the default `kstuff-ng` installer with `./build_release.sh` (Docker required). The modular
 page uses remote-loader's vendored Wobkot userland with Relapse.
 `autoloader.js` owns exploit selection. It hands off to the embedded
-`kstuff-launcher.elf`; `kexp` loads that launcher, which spawns kstuff-ng in a
+`<profile>-launcher.elf`; `kexp` loads that launcher, which spawns the bundled payload in a
 fresh process without opening port 9021.
 `make page` compiles the launcher and therefore needs the PS5 SDK; `make all`
 runs it inside Docker. Run `make test` for the offline checks and `make dev` for
 a local preview. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Included profiles
+
+| Profile (`PROFILE=`) | App name | Title ID | AppCache port | Payload |
+|---|---|---|---|---|
+| `kstuff-ng` *(default)* | `kstuff-ng` | `WKKS00001` | `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
+| `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.3` |
+
+### Creating additional payload shortcuts (profiles)
+
+Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortcut with its own **Title ID**, **loopback port** (required so each shortcut has an isolated HTML5 AppCache), **display name**, **icon** (SVG or 512×512 PNG), and **embedded ELF payload** (either a pinned GitHub release or a local file inside the repo):
+
+```json
+{
+  "id": "ftpsrv",
+  "app_name": "FTP Server",
+  "title_id": "WKFT00001",
+  "port": 18184,
+  "thread_name": "wkft.elf",
+  "icon": "assets/icon.svg",
+  "payload": {
+    "name": "ftpsrv",
+    "process_name": "ftpsrv.elf",
+    "repo": "ps5-payload-dev/ftpsrv",
+    "tag": "v0.14.3",
+    "asset": "ftpsrv-ps5.elf",
+    "sha256": "<64-char sha256>",
+    "deduplicate": true
+  }
+}
+```
+
+For a local ELF inside the repository, replace `repo`/`tag`/`asset` with `"path": "local/my-payload.elf"` (with optional `"sha256"`). Avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, `kstuff-ng` `WKKS00001`/`18182`, or `pswloader` `WKPW00001`/`18183`.
+
+Then build the installer for that profile:
+
+```sh
+PROFILE=ftpsrv ./build_release.sh
+```
+
+> Note: do not launch two WebKit shortcuts back-to-back in the same boot, as running the kernel exploit twice in one session is less stable. Also, triggering "Clear WebKit Data" on a cache error clears the current user's entire browser AppCache across all WebKit shortcuts.
 
 ## Credits
 

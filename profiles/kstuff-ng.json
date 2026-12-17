@@ -1,0 +1,18 @@
+{
+  "id": "kstuff-ng",
+  "app_name": "kstuff-ng",
+  "title_id": "WKKS00001",
+  "port": 18182,
+  "thread_name": "wkks.elf",
+  "elf_prefix": "webkit-autoloader-kstuff-ng",
+  "icon": "assets/icon.svg",
+  "payload": {
+    "name": "kstuff-ng",
+    "process_name": "kstuff.elf",
+    "repo": "EchoStretch/kstuff-ng",
+    "tag": "v1.05",
+    "asset": "kstuff.elf",
+    "sha256": "9eaf97eb17fe570ae8d30d553ff4b980252304ee06826070a5c565245e20bdcf",
+    "deduplicate": true
+  }
+}

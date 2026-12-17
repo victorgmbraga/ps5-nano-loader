@@ -25,23 +25,25 @@ Usage:
 """
 
 import datetime
+import json
 import os
 import re
 import subprocess
 import sys
+
+from profile_config import load_profile, sync_profile_header
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEADER = os.path.join(REPO, "include", "wkali_version.h")
 WKALI_H = os.path.join(REPO, "include", "wkali.h")
 PARAM_JSON = os.path.join(REPO, "assets", "param.json")
 PARAM_TEMPLATE = os.path.join(REPO, "assets", "param.json.template")
-VERSION_PLACEHOLDER = b"[[VERSION_PLACEHOLDER]]"
 
 
 def read_base_version():
     """Read the base WKAL_VERSION from include/wkali.h."""
     try:
-        with open(WKALI_H) as f:
+        with open(WKALI_H, encoding="utf-8") as f:
             content = f.read()
         m = re.search(r'#define\s+WKAL_VERSION\s+"([^"]+)"', content)
         if m:
@@ -113,6 +115,18 @@ def header_text(info):
     )
 
 
+def render_param_json(profile, info, template_path=PARAM_TEMPLATE):
+    with open(template_path, "r", encoding="utf-8") as f:
+        param = json.load(f)
+
+    param["titleId"] = profile["title_id"]
+    param["deeplinkUri"] = f"http://127.0.0.1:{profile['port']}/app/index.html"
+    localized = param.setdefault("localizedParameters", {})
+    en_us = localized.setdefault("en-US", {})
+    en_us["titleName"] = f"{profile['app_name']} v{info['title']}"
+    return (json.dumps(param, indent=4) + "\n").encode("utf-8")
+
+
 def write_if_changed(path, data):
     """Write bytes only when the content differs, to avoid pointless rebuilds."""
     try:
@@ -135,17 +149,15 @@ def main(argv=None):
         print(get_version_info()["build_time"])
         return 0
 
+    profile = load_profile()
+    sync_profile_header(profile)
     info = get_version_info()
 
     write_if_changed(HEADER, header_text(info).encode("utf-8"))
 
-    # PS5 homescreen app metadata — title gets the base version (or the full
-    # custom version) so the app label reflects what was built.
-    with open(PARAM_TEMPLATE, "rb") as f:
-        param = f.read()
-    write_if_changed(
-        PARAM_JSON, param.replace(VERSION_PLACEHOLDER, info["title"].encode("utf-8"))
-    )
+    # PS5 homescreen app metadata — titleId, loopback port, and titleName all
+    # come from the active build profile.
+    write_if_changed(PARAM_JSON, render_param_json(profile, info))
     return 0
 
 

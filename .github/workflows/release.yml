@@ -5,9 +5,15 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Build profile name under profiles/ or "all" (default: all)'
+        type: string
+        required: false
+        default: all
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ inputs.profile || 'all' }}
   cancel-in-progress: false
 
 jobs:
@@ -15,3 +21,5 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/build-release.yml
+    with:
+      profile: ${{ inputs.profile || 'all' }}

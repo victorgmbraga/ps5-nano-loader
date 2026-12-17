@@ -1,5 +1,5 @@
 /*
- * One-shot kstuff-ng launcher.
+ * One-shot embedded payload launcher.
  *
  * Copyright (C) 2024 John Törnblom
  * Copyright (C) 2026 itsPLK
@@ -15,17 +15,35 @@
 
 #include <ps5/kernel.h>
 
+#if defined(__has_include)
+#  if __has_include("wkali_profile.h")
+#    include "wkali_profile.h"
+#  endif
+#endif
+
+#ifndef WKAL_PAYLOAD_NAME
+#define WKAL_PAYLOAD_NAME "kstuff-ng"
+#endif
+
+#ifndef WKAL_PAYLOAD_PROCESS_NAME
+#define WKAL_PAYLOAD_PROCESS_NAME "kstuff.elf"
+#endif
+
+#ifndef WKAL_PAYLOAD_DEDUP
+#define WKAL_PAYLOAD_DEDUP 1
+#endif
+
 #include "asset.h"
 #include "elfldr.h"
 #include "log.h"
 #include "pt.h"
 
-INCASSET(kstuff_elf, "kstuff.elf");
+INCASSET(payload_elf, "payload.elf");
 
-static char* const argv[] = {"kstuff.elf", 0};
+static char* const argv[] = {WKAL_PAYLOAD_PROCESS_NAME, 0};
 
 /**
- * Runs inside SceRedisServer. Spawns the embedded kstuff-ng ELF in a fresh
+ * Runs inside SceRedisServer. Spawns the embedded payload ELF in a fresh
  * process and returns, so kexp/Wobkot can finish normally. No listener.
  **/
 int main(void) {
@@ -35,10 +53,10 @@ int main(void) {
   intptr_t vnode;
   int ret;
 
-  LOG_PUTS("Launching kstuff.ng...");
+  LOG_PUTS("Launching " WKAL_PAYLOAD_NAME "...");
 
-  if(elfldr_sanity_check(kstuff_elf, kstuff_elf_size)) {
-    LOG_PUTS("kstuff.elf is corrupted");
+  if(elfldr_sanity_check(payload_elf, payload_elf_size)) {
+    LOG_PUTS(WKAL_PAYLOAD_PROCESS_NAME " is corrupted");
     return -1;
   }
 
@@ -59,14 +77,16 @@ int main(void) {
   if(elfldr_raise_privileges(mypid)) {
     LOG_PUTS("Unable to raise privileges");
     ret = -1;
-  } else if(elfldr_find_pid("kstuff.elf") > 0) {
+#if WKAL_PAYLOAD_DEDUP
+  } else if(elfldr_find_pid(WKAL_PAYLOAD_PROCESS_NAME) > 0) {
     // Check after raising privileges so KERN_PROC_ALL can see unjailed
     // processes outside SceRedisServer's jail.
-    LOG_PUTS("kstuff.ng is already running");
+    LOG_PUTS(WKAL_PAYLOAD_NAME " is already running");
     ret = 0;
+#endif
   } else {
     signal(SIGCHLD, SIG_IGN);
-    ret = elfldr_spawn(-1, argv, kstuff_elf, kstuff_elf_size);
+    ret = elfldr_spawn(-1, argv, payload_elf, payload_elf_size);
   }
 
   // restore my privileges

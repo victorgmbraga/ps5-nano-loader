@@ -1,28 +1,49 @@
 #!/usr/bin/env bash
-# Download the pinned kstuff-ng runtime asset. The verified digest sidecar is
-# cached under build/deps/.
+# Fetch or verify the active build profile's embedded ELF payload.
+# Verified GitHub release digests are cached alongside the binary under
+# build/deps/<profile_id>/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# kstuff-ng is embedded into the homescreen launcher by build_kstuff_launcher.sh.
-KSTUFF_REPO="EchoStretch/kstuff-ng"
-DEFAULT_KSTUFF_TAG="v1.05"
-DEFAULT_KSTUFF_SHA256="9eaf97eb17fe570ae8d30d553ff4b980252304ee06826070a5c565245e20bdcf"
-KSTUFF_TAG="${KSTUFF_TAG:-$DEFAULT_KSTUFF_TAG}"
-if [ -z "${KSTUFF_SHA256+x}" ]; then
-    if [ "$KSTUFF_TAG" = "$DEFAULT_KSTUFF_TAG" ]; then
-        KSTUFF_SHA256="$DEFAULT_KSTUFF_SHA256"
-    else
-        KSTUFF_SHA256=""
-    fi
-fi
-KSTUFF_DEST="$ROOT/build/deps/kstuff.elf"
+eval "$(python3 "$ROOT/tools/profile_config.py" --shell)"
 
-# Fetch the pinned release, verify the payload, and download it if needed.
+verify_local() {
+    local dest="$1" pinned_sha="$2"
+    python3 - "$dest" "$pinned_sha" <<'PY'
+import hashlib
+import os
+import sys
+
+dest, pinned_sha = sys.argv[1], sys.argv[2].lower()
+
+if not os.path.isfile(dest) or os.path.getsize(dest) == 0:
+    print(f"Error: local payload binary not found or empty: {dest}", file=sys.stderr)
+    sys.exit(1)
+
+h = hashlib.sha256()
+with open(dest, "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+actual = h.hexdigest()
+
+if pinned_sha and actual != pinned_sha:
+    print(
+        f"Error: local payload sha256 mismatch (got {actual}, expected {pinned_sha}).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if pinned_sha:
+    print(f"Local payload verified ({actual}): {dest}")
+else:
+    print(f"Local payload ready ({actual}): {dest}")
+PY
+}
+
 download_release() {
-    local repo="$1" tag="$2" dest="$3" pinned_sha="$4"
-    python3 - "$repo" "$tag" "$dest" "$pinned_sha" <<'PY'
+    local repo="$1" tag="$2" dest="$3" pinned_sha="$4" asset_name="$5"
+    python3 - "$repo" "$tag" "$dest" "$pinned_sha" "$asset_name" <<'PY'
 import gzip
 import hashlib
 import json
@@ -31,7 +52,13 @@ import sys
 import time
 import urllib.request
 
-repo, tag, dest, pinned_sha = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].lower()
+repo, tag, dest, pinned_sha, asset_name = (
+    sys.argv[1],
+    sys.argv[2],
+    sys.argv[3],
+    sys.argv[4].lower(),
+    sys.argv[5],
+)
 sidecar = dest + ".sha256"  # "<tag> <sha256>" cached after a successful verify
 github_token = os.environ.get("GITHUB_TOKEN", "").strip()
 
@@ -45,12 +72,12 @@ def sha256_of(path):
 # Offline fast path: asset + verified hash (pinned or cached sidecar).
 if os.path.isfile(dest):
     if pinned_sha and sha256_of(dest) == pinned_sha:
-        with open(sidecar, "w") as f:
+        with open(sidecar, "w", encoding="utf-8") as f:
             f.write(f"{tag} {pinned_sha}\n")
         print(f"{os.path.basename(dest)} already present and verified ({tag}).")
         sys.exit(0)
     if not pinned_sha and os.path.isfile(sidecar):
-        with open(sidecar) as f:
+        with open(sidecar, encoding="utf-8") as f:
             parts = f.read().split()
         st_tag, st_hash = (parts[0], parts[1]) if len(parts) == 2 else ("", "")
         if st_tag == tag and st_hash and sha256_of(dest) == st_hash:
@@ -91,11 +118,11 @@ def fetch(url, attempts=5):
 try:
     release = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases/tags/{tag}"))
 except Exception as exc:
-    print(f"Error: could not fetch release {tag} ({exc}).", file=sys.stderr)
+    print(f"Error: could not fetch release {repo}@{tag} ({exc}).", file=sys.stderr)
     sys.exit(1)
 
-expected_name = os.path.basename(dest)
-ext = os.path.splitext(dest)[1]
+expected_name = asset_name or os.path.basename(dest)
+ext = os.path.splitext(expected_name)[1] or os.path.splitext(dest)[1]
 assets = release.get("assets", [])
 exact = [a for a in assets if a.get("name") == expected_name]
 if len(exact) == 1:
@@ -125,14 +152,14 @@ if pinned_sha and api_digest and api_digest != pinned_sha:
 digest = pinned_sha or api_digest
 if not digest:
     print(
-        f"Error: release {tag} has no sha256 digest; set KSTUFF_SHA256 to verify the download.",
+        f"Error: release {tag} has no sha256 digest; set PAYLOAD_SHA256 to verify the download.",
         file=sys.stderr,
     )
     sys.exit(1)
 
 # Already downloaded and matching the expected digest? Just cache the digest.
 if os.path.isfile(dest) and sha256_of(dest) == digest:
-    with open(sidecar, "w") as f:
+    with open(sidecar, "w", encoding="utf-8") as f:
         f.write(f"{tag} {digest}\n")
     print(f"{os.path.basename(dest)} already present and verified ({tag}).")
     sys.exit(0)
@@ -158,10 +185,19 @@ if actual != digest:
 print(f"sha256 verified: {actual}")
 
 os.replace(tmp, dest)
-with open(sidecar, "w") as f:
+with open(sidecar, "w", encoding="utf-8") as f:
     f.write(f"{tag} {digest}\n")
 print(f"{os.path.basename(dest)} ready ({tag}): {dest}")
 PY
 }
 
-download_release "$KSTUFF_REPO" "$KSTUFF_TAG" "$KSTUFF_DEST" "$KSTUFF_SHA256"
+if [ "$PROFILE_PAYLOAD_SOURCE" = "local" ]; then
+    verify_local "$PROFILE_PAYLOAD_DEST" "$PROFILE_PAYLOAD_SHA256"
+else
+    download_release \
+        "$PROFILE_PAYLOAD_REPO" \
+        "$PROFILE_PAYLOAD_TAG" \
+        "$PROFILE_PAYLOAD_DEST" \
+        "$PROFILE_PAYLOAD_SHA256" \
+        "$PROFILE_PAYLOAD_ASSET"
+fi

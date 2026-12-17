@@ -1,8 +1,8 @@
 // PS5 WebKit Autoloader: homescreen orchestrator.
 //
 // 1. Checks if the process is already jailbroken (uid 0).
-// 2. Runs Wobkot Relapse.  The exploit embeds the kstuff-ng launcher, which
-//    spawns kstuff.ng natively; no ELF is sent over a socket.
+// 2. Runs Wobkot Relapse.  The exploit embeds the profile's one-shot launcher,
+//    which spawns the bundled payload natively; no ELF is sent over a socket.
 
 const NR = { GETUID: 24 };
 
@@ -38,7 +38,11 @@ async function fetchText(primary, fallback) {
 }
 
 return async function (api) {
-  await api.log("[*] WebKit Autoloader initialized", "info");
+  const pageConfig = (typeof window !== "undefined" && window.WKAL_PAGE) || {};
+  const appName = pageConfig.appName || "WebKit Autoloader";
+  const payloadName = pageConfig.payloadName || "kstuff-ng";
+
+  await api.log(`[*] ${appName} initialized`, "info");
 
   const jb = await isJailbroken(api);
   if (jb) {
@@ -54,5 +58,5 @@ return async function (api) {
   if (exploitResult && exploitResult.failed)
     throw new Error(choice.file + " failed; refusing to continue");
 
-  await api.log("[+] kstuff-ng launcher embedded; exploit handoff complete.", "success");
+  await api.log(`[+] ${payloadName} launcher embedded; exploit handoff complete.`, "success");
 };

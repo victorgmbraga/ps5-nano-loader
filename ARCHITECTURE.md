@@ -14,7 +14,8 @@ modular page, without an iframe or generated-code patches.
 
 `tools/build_modular_page.py` stages the modular frontend directory (`index.html`,
 `style.css`, `app.js`, `src/`, `vendor/wobkot/`, `shared/`, and
-`payloads/`). The homescreen build embeds `kstuff-launcher.elf` in `shared/`.
+`payloads/`). The homescreen build embeds `<profile>-launcher.elf` in `shared/`
+(default: `kstuff-ng-launcher.elf`).
 The entry page (`index.html`) is lightweight (~1.3 KB), while all scripts, Wobkot
 firmware data, and binaries are pre-cached individually via HTML5 AppCache
 (`cache.appcache`) and requested via standard relative URLs. This keeps the
@@ -31,12 +32,14 @@ The homescreen page runs `payloads/autoloader.js` as its selection orchestrator:
 4. The orchestrator executes Relapse via `await api.executePayload(exploitCode)`.
    Wobkot's userland and on-screen logging are shared. The exploit's kexp stage
    loads the ELF configured as `ELFLDR_ELF` and runs its entry in a fresh process.
-5. `ELFLDR_ELF` is `shared/kstuff-launcher.elf`. Its bootstrap embeds kstuff-ng and
-   calls `elfldr_spawn()` to start it as a separate process, then returns. There is
-   no listener and the orchestrator stops after the exploit.
+5. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its bootstrap embeds the
+   active profile's ELF payload (default: kstuff-ng) and calls `elfldr_spawn()`
+   to start it as a separate process, then returns. There is no listener and the
+   orchestrator stops after the exploit.
 
-The launcher skips spawning when a `kstuff.elf` process already exists, so opening
-the homescreen app again does not start a duplicate instance.
+When `payload.deduplicate` is enabled (the default), the launcher skips spawning
+when a process matching `payload.process_name` (e.g. `kstuff.elf`) already
+exists, so opening the homescreen app again does not start a duplicate instance.
 
 The installation and dispatch flow is fully automated:
 
@@ -65,10 +68,10 @@ network interface even when all assets are served from AppCache).
 The build stages the upstream remote-loader sources without modifying the
 submodule:
 
-- `make page`: verify/download dependencies, build the embedded
-  `kstuff-launcher.elf`, then stage remote-loader's Wobkot runtime, the
-  `autoloader.js` orchestrator, the Relapse payload, and the launcher into
-  `build/autoloader/`.
+- `make page`: verify/download the active profile's payload, build its embedded
+  one-shot launcher (`tools/build_launcher.sh`), then stage remote-loader's
+  Wobkot runtime, the `autoloader.js` orchestrator, the Relapse payload, and the
+  launcher into `build/autoloader/`.
 - `make all`: stage the installer page, stable pointer and generated HTML; generate
   a compressed C registry and AppCache manifest; compile `installer.elf` with the
   PS5 SDK. Both installers compile remote-loader's `installer/common` sources;
@@ -87,9 +90,20 @@ its log lines for progress; it never wraps the exploit or replaces its APIs.
 Completion waits for the queue summary; failures stay visible in the log. The page template supplies the footer's version and build time. No external web
 resources are required after the AppCache installation completes.
 
-`tools/download_deps.sh` downloads the pinned EchoStretch/kstuff-ng v1.05 release
-asset and verifies it against the repository-pinned SHA-256 digest, caching a sidecar for offline rebuilds. kexp is the binary bundled by remote-loader. Initialize
-submodules recursively because remote-loader pins Wobkot as its own submodule:
+Build profiles live in `profiles/<id>.json` and are resolved by
+`tools/profile_config.py` (selected via `PROFILE`, default `kstuff-ng`). Each
+profile sets its own `title_id`, loopback `port` (isolating its HTML5 AppCache
+from other shortcuts and from the upstream `WKAL00001`/`18181` app), `app_name`,
+`thread_name`, icon, and payload source. `tools/profile_config.py --sync-header`
+generates `include/wkali_profile.h` for the native installer and launcher, and
+`tools/gen_version.py` populates `assets/param.json`.
+
+`tools/download_deps.sh` fetches the active profile's GitHub release asset
+(default: pinned EchoStretch/kstuff-ng v1.05) and verifies it against the
+pinned SHA-256 digest (caching a sidecar under `build/deps/<id>/` for offline
+rebuilds), or verifies a local ELF when `payload.path` is configured. kexp is
+the binary bundled by remote-loader. Initialize submodules recursively because
+remote-loader pins Wobkot as its own submodule:
 
 ```sh
 git submodule update --init --recursive
@@ -97,14 +111,18 @@ git submodule update --init --recursive
 
 The stable and pre-release workflows share one build and publish workflow.
 Pushes to `main` automatically build and publish a commit-tagged latest release
-(`v<base>-<sha>`). `BUILD_VERSION` is passed through Docker to the staging
-directory, HTML and cache marker, and is used in the installer ELF filename.
+(`v<base>-<sha>`) containing an installer ELF for every checked-in profile
+under `profiles/`; manual dispatches can target `all` or a single profile.
+`BUILD_VERSION` is passed through Docker to the staging directory, HTML and
+cache marker, and is used in each installer ELF filename
+(`<elf_prefix>_v<BUILD_VERSION>.elf`).
 
-The AppCache tree contains `kstuff-launcher.elf` with kstuff-ng embedded.
+The AppCache tree contains `<profile>-launcher.elf` with the profile's payload embedded.
 
 ## Offline installation
 
-The installer serves on `127.0.0.1:18181` only. Action routes (`/install`,
+The installer serves on `127.0.0.1:<port>` only (default `18182` for the
+`kstuff-ng` profile; distinct from upstream's `18181`). Action routes (`/install`,
 `/exit`, and `/clear-webkit-data`) require a `POST` with
 `X-WKALI-Request: 1`; CORS is limited to the loopback installer origin. On all supported firmwares (3.00–13.60), caching
 begins immediately without manual selection prompts. The page displays AppCache
@@ -142,11 +160,16 @@ and updates with two app configurations, embedded resources, service errors,
 notifications, browser launch, foreground-user cleanup, long-log truncation and
 raw DEFLATE. Native ELF compilation still uses the PS5 SDK.
 
-`make test` runs five offline suites. `tools/test_modular_build.py` verifies a clean
-Wobkot/Relapse staging tree with no Poops or Lua runtime.
-`tools/test_http_policy.py` checks the loopback server's origin allow-list and
-POST-only action gate, and `tools/test_webkit_cleaner.py` checks that the native
-cleaner does not follow symlinks or truncate long paths.
+`make test` runs six offline suites. `tools/test_profiles.py` validates every
+profile in `profiles/*.json` (checking schema, pinned SHA-256, and zero
+collisions with upstream `WKAL00001`/`18181` or between profiles) and exercises
+custom profile header, `param.json`, local payload, page, and registry
+generation. `tools/test_modular_build.py` verifies a clean Wobkot/Relapse
+staging tree with no Poops or Lua runtime.
+`tools/test_http_policy.py` checks the loopback server's origin allow-list
+(including per-profile port isolation) and POST-only action gate, and
+`tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
+symlinks or truncate long paths.
 `tools/test_installer.js` checks the installer's cache events, the marker gate,
 automatic caching across supported firmwares, rejection outside the supported
 range, error handling, repair confirmation and pointer redirection.

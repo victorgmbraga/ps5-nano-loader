@@ -13,8 +13,11 @@ const FW = ['3.00', '3.10', '3.20', '4.00', '4.02', '4.03', '4.50', '4.51',
 
 function setup(file, options = {}) {
   const html = fs.readFileSync(file, 'utf8');
+  const appName = options.appName || 'kstuff-ng';
   const code = html.match(/<script>([\s\S]*?)<\/script>/)[1]
-    .replaceAll('[[VERSION_PLACEHOLDER]]', 'test-version');
+    .replaceAll('[[VERSION_PLACEHOLDER]]', 'test-version')
+    .replaceAll('[[APP_NAME_PLACEHOLDER]]', appName)
+    .replaceAll('[[APP_NAME_JSON]]', JSON.stringify(appName));
   const nodes = Object.fromEntries(['status', 'repair', 'progress', 'percent', 'detail', 'progressBar',
     'cacheCorruptOverlay', 'cancelRepair', 'repairMessage']
     .map(key => [key, { hidden: true, className: '', textContent: '', style: {}, focus() {},
@@ -101,6 +104,7 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
       assert.equal(test.swaps(), event === 'updateready' && status === 4 ? 1 : 0,
         event + ' at status ' + status + ': unexpected number of swaps');
       assert.match(test.nodes.status.textContent, /Installed/);
+      assert.match(test.nodes.detail.textContent, /open kstuff-ng from the homescreen/);
       assert.equal(test.nodes.status.className, 'success');
       assert.equal(test.nodes.progress.className, 'success');
       test.listeners.cached();

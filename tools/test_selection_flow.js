@@ -128,6 +128,25 @@ function testSelectExploit(options) {
     }
   }
 
+  // Custom profile page config updates log labels without changing dispatch flow.
+  {
+    const api = makeMockApi();
+    const originalFetch = globalThis.fetch;
+    const oldWindow = globalThis.window;
+    globalThis.fetch = async url => ({ ok: true, text: async () => '// code for ' + url });
+    globalThis.window = { WKAL_PAGE: { appName: 'FTP Server', payloadName: 'ftpsrv' } };
+    try {
+      const run = await runner(api);
+      if (typeof run === 'function') await run(api);
+      assert(api.logs.some(l => l.msg.includes('FTP Server initialized')));
+      assert(api.logs.some(l => l.msg.includes('ftpsrv launcher embedded')));
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (oldWindow === undefined) delete globalThis.window;
+      else globalThis.window = oldWindow;
+    }
+  }
+
   // A failed kernel exploit must not run anything else.
   {
     const api = makeMockApi({ exploitFails: true });

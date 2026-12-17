@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as temporary:
     output = os.path.join(temporary, "page")
     os.makedirs(os.path.join(output, "payloads", "lua"))
     open(os.path.join(output, "payloads", "lua", "relapse.lua"), "wb").close()
-    elfldr = os.path.join(temporary, "kstuff-launcher.elf")
+    elfldr = os.path.join(temporary, "kstuff-ng-launcher.elf")
     with open(elfldr, "wb") as stream:
         stream.write(b"\x7fELFtest")
 
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temporary:
         "--version", "test",
         "--build-time", "test",
         "--elfldr-bin", elfldr,
-        "--elfldr-name", "kstuff-launcher.elf",
+        "--elfldr-name", "kstuff-ng-launcher.elf",
     ], cwd=ROOT, check=True)
 
     def present(relative):
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as temporary:
         "--version", "test",
         "--build-time", "test",
         "--elfldr-bin", os.path.join(temporary, "does-not-exist.elf"),
-        "--elfldr-name", "kstuff-launcher.elf",
+        "--elfldr-name", "kstuff-ng-launcher.elf",
     ], cwd=ROOT, capture_output=True, text=True)
     require(missing.returncode != 0, "missing --elfldr-bin must fail instead of staging stock elfldr")
 
