@@ -95,7 +95,7 @@ def main():
         require(custom["payload"]["source"] == "local", "expected local payload source")
         require(custom["payload"]["deduplicate"] is False, "expected deduplicate=False")
 
-        # Generated C profile header
+        # Generated C profile header and Make vars
         header_path = os.path.join(tmp, "wkali_profile.h")
         changed = profile_config.sync_profile_header(custom, dest=header_path)
         require(changed is True, "first sync_profile_header should write file")
@@ -103,6 +103,13 @@ def main():
             profile_config.sync_profile_header(custom, dest=header_path) is False,
             "second sync_profile_header should be a no-op",
         )
+        mk_path = os.path.join(tmp, "profile.mk")
+        require(profile_config.sync_make_vars(custom, dest=mk_path) is True, "first sync_make_vars should write")
+        require(profile_config.sync_make_vars(custom, dest=mk_path) is False, "second sync_make_vars should be no-op")
+        with open(mk_path, encoding="utf-8") as f:
+            mk_txt = f.read()
+        require("PROFILE_ID := ftpsrv\n" in mk_txt, "PROFILE_ID missing in profile.mk")
+        require("PAYLOAD_LAUNCHER_NAME := ftpsrv-launcher.elf\n" in mk_txt, "PAYLOAD_LAUNCHER_NAME missing in profile.mk")
         with open(header_path, encoding="utf-8") as f:
             hdr = f.read()
         for snippet in (

@@ -186,20 +186,19 @@ int main(void) {
         usleep(100000); /* 100ms sleep */
     }
 
-    if (atomic_load(&install_completed)) {
+    int completed = atomic_load(&install_completed);
+    if (completed) {
         installer_notify(WKAL_APP_NAME " v%s cached successfully!", WKAL_FULL_VERSION);
+    } else {
+        installer_notify(WKAL_APP_NAME " Installer: failed");
     }
     /* Give the final action response time to reach the browser. */
     usleep(500000);
 
-    if (atomic_load(&install_completed)) {
-        (void)wkal_close_browser();
-    }
+    (void)wkal_close_browser();
 
     if (daemon)
         MHD_stop_daemon(daemon);
 
-    sleep(1);
-
-    return 0;
+    return completed ? 0 : 1;
 }

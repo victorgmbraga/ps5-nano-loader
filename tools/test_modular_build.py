@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the modular Wobkot/Relapse homescreen staging tree."""
+"""Verify the minimal Wobkot/Relapse homescreen staging tree."""
 
 import os
 import subprocess
@@ -39,16 +39,27 @@ with tempfile.TemporaryDirectory() as temporary:
 
     require(present("vendor/wobkot/src/userland.js"), "Wobkot userland was not staged")
     require(present("vendor/wobkot/src/kernel.js"), "deferred Wobkot kernel was not staged")
+    require(present("vendor/wobkot/src/ps5/impl.js"), "Wobkot PS5 impl was not staged")
+    require(present("vendor/wobkot/src/ps5/relapse.js"), "Wobkot PS5 relapse was not staged")
+    require(present("src/wobkot_bootstrap.js"), "Wobkot bootstrap glue was not staged")
+    require(present("src/wobkot_adapter.js"), "Wobkot adapter was not staged")
+    require(present("src/utils/int64.js"), "int64 helper was not staged")
+    require(present("shared/kstuff-ng-launcher.elf"), "launcher ELF was not staged")
+    require(
+        any(f.startswith("kexp") and f.endswith(".bin") for f in os.listdir(os.path.join(output, "shared"))),
+        "kexp binary was not staged",
+    )
+
     require(not present("vendor/wobkot/host.py"), "upstream Wobkot host was staged")
     require(not present("vendor/wobkot/src/ps4/impl.js"), "unused PS4 runtime was staged")
-    require(present("payloads/autoloader.js"), "selection orchestrator was not staged")
-    require(present("payloads/relapse.js"), "Wobkot Relapse wrapper was not staged")
-    require(not present("payloads/poops.js"), "retired Poops payload was staged")
-    require(not present("payloads/autoload.js"), "PC-host autoload.js was staged")
-    require(not present("payloads/lua/relapse.lua"), "stale Lua Relapse survived the clean build")
+    require(not os.path.isdir(os.path.join(output, "payloads")), "unused payloads/ dir was staged")
     require(not os.path.isdir(os.path.join(output, "offsets")), "retired Poops offsets were staged")
-    for retired in ("firmware.js", "rop.js", "webkit.js", "main.js", "kexp.js", "utils/rop_slave.js"):
-        require(not present("src/" + retired), "retired runtime file was staged: " + retired)
+    for unused in (
+        "site.js", "loader.js", "standalone.js", "net.js", "inlinefetch.js", "binaries.js",
+        "firmware.js", "rop.js", "webkit.js", "main.js", "kexp.js",
+        "utils/mem.js", "utils/syscalls.js", "utils/rop_slave.js",
+    ):
+        require(not present("src/" + unused), "unused remote-loader file was staged: " + unused)
     require(not present("shared/README.md"), "shared README was staged in AppCache")
 
     with open(os.path.join(output, "index.html"), encoding="utf-8") as stream:
@@ -59,10 +70,14 @@ with tempfile.TemporaryDirectory() as temporary:
         html.find("vendor/wobkot/src/ps5/impl.js"),
         html.find("vendor/wobkot/src/userland.js"),
         html.find("src/wobkot_adapter.js"),
-        html.find('name: "autoloader.js"'),
+        html.find("KEXP_BIN:"),
+        html.find('ELFLDR_ELF: "shared/kstuff-ng-launcher.elf"'),
+        html.find("src/utils/int64.js"),
+        html.find('src="./app.js"'),
     ]
-    require(all(position >= 0 for position in order), "modular index is missing Wobkot or orchestrator")
-    require(order == sorted(order), "Wobkot scripts or first payload are out of order")
+    require(all(position >= 0 for position in order), "modular index is missing Wobkot or direct runner")
+    require(order == sorted(order), "Wobkot scripts or app.js are out of order")
+    require("site.js" not in html and "STANDALONE" not in html, "index.html must not load site.js/STANDALONE")
     for hidden_ui in ('id="console"', 'id="hud"', 'id="hud-fw"', 'id="hud-addr"'):
         require(hidden_ui not in html, "autoloader page must not render on-screen logs or HUD: " + hidden_ui)
 
@@ -83,4 +98,4 @@ with tempfile.TemporaryDirectory() as temporary:
     ], cwd=ROOT, capture_output=True, text=True)
     require(missing.returncode != 0, "missing --elfldr-bin must fail instead of staging stock elfldr")
 
-print("Modular Wobkot + Relapse staging passed")
+print("Minimal Wobkot + Relapse staging passed")

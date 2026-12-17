@@ -20,7 +20,7 @@ This autoloader does it differently:
 
 - **Self-contained cache, no third-party DNS.** After a one-time install, all files are cached straight on your PS5. There is no external server to go down or change behind your back.
 - **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch **kstuff-ng** from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
-- **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process.
+- **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process, and the silent blank browser window closes automatically back to the PS5 homescreen.
 - **Coexists with the upstream autoloader.** The default `kstuff-ng` profile uses its own PS5 Title ID (`WKKS00001`) and loopback AppCache port (`18182`), so installing it does not overwrite the upstream `WebKit Autoloader` (`WKAL00001` / `18181`). You can also define additional build profiles under `profiles/` to generate independent homescreen shortcuts for other payloads.
 
 > Wobkot supports firmwares **3.00–13.60**, while **kstuff-ng** itself only runs on firmwares supported by the bundled kstuff-ng release.
@@ -83,10 +83,10 @@ The build pins the kstuff-ng v1.05 release asset and verifies its SHA-256 before
 If you want to create or test your own WebKit payloads, check out [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader), which this project is based on. It lets you send and run JavaScript payloads directly over the network on port 9027.
 
 Build the default `kstuff-ng` installer with `./build_release.sh` (Docker required). The modular
-page uses remote-loader's vendored Wobkot userland with Relapse.
-`autoloader.js` owns exploit selection. It hands off to the embedded
+page uses remote-loader's vendored Wobkot userland with Relapse directly from
+`frontend/autoloader/app.js` (omitting remote-loader's socket/queue layer). It hands off to the embedded
 `<profile>-launcher.elf`; `kexp` loads that launcher, which spawns the bundled payload in a
-fresh process without opening port 9021.
+fresh process without opening port 9021 and returns the PS5 to the homescreen to close the browser cleanly.
 `make page` compiles the launcher and therefore needs the PS5 SDK; `make all`
 runs it inside Docker. Run `make test` for the offline checks and `make dev` for
 a local preview. See [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -130,7 +130,7 @@ Then build the installer for that profile:
 PROFILE=ftpsrv ./build_release.sh
 ```
 
-> Note: do not launch two WebKit shortcuts back-to-back in the same boot, as running the kernel exploit twice in one session is less stable. Also, triggering "Clear WebKit Data" on a cache error clears the current user's entire browser AppCache across all WebKit shortcuts.
+> Note: do not launch two WebKit shortcuts back-to-back in the same boot, as running the kernel exploit twice in one session is less stable. Also, if an installer triggers its automatic one-shot cache self-heal on a corrupted download, it clears the current user's browser AppCache across all WebKit shortcuts.
 
 ## Credits
 

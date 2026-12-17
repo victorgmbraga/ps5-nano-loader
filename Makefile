@@ -21,24 +21,19 @@ ELF := installer.elf
 PROFILE ?= kstuff-ng
 export PROFILE
 PROFILE_HEADER := include/wkali_profile.h
+PROFILE_MK := build/profile.mk
 
 ifneq ($(filter-out clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
-PROFILE_ID := $(shell $(PYTHON) tools/profile_config.py --sync-header --get id)
-ifeq ($(PROFILE_ID),)
+_PROFILE_OK := $(shell $(PYTHON) tools/profile_config.py --sync-header --write-mk $(PROFILE_MK) && echo ok)
+ifneq ($(_PROFILE_OK),ok)
 $(error Invalid or unknown PROFILE '$(PROFILE)'. Check profiles/*.json)
 endif
-PROFILE_FILE := $(shell $(PYTHON) tools/profile_config.py --get source_path)
-PROFILE_ICON := $(shell $(PYTHON) tools/profile_config.py --get icon_path)
-PAYLOAD_BIN := $(shell $(PYTHON) tools/profile_config.py --get payload_dest)
-PAYLOAD_LAUNCHER := $(shell $(PYTHON) tools/profile_config.py --get launcher_bin)
-PAYLOAD_LAUNCHER_NAME := $(shell $(PYTHON) tools/profile_config.py --get launcher_name)
+include $(PROFILE_MK)
 else
-PROFILE_ID := $(shell $(PYTHON) tools/profile_config.py --get id 2>/dev/null)
-PROFILE_FILE := $(shell $(PYTHON) tools/profile_config.py --get source_path 2>/dev/null)
-PROFILE_ICON := $(shell $(PYTHON) tools/profile_config.py --get icon_path 2>/dev/null)
-PAYLOAD_BIN := $(shell $(PYTHON) tools/profile_config.py --get payload_dest 2>/dev/null)
-PAYLOAD_LAUNCHER := $(shell $(PYTHON) tools/profile_config.py --get launcher_bin 2>/dev/null)
-PAYLOAD_LAUNCHER_NAME := $(shell $(PYTHON) tools/profile_config.py --get launcher_name 2>/dev/null)
+_PROFILE_OK := $(shell $(PYTHON) tools/profile_config.py --write-mk $(PROFILE_MK) 2>/dev/null && echo ok)
+ifeq ($(_PROFILE_OK),ok)
+include $(PROFILE_MK)
+endif
 endif
 
 # One version per make invocation, including dirty-tree builds.
@@ -124,7 +119,7 @@ dev: page
 
 clean:
 	rm -rf $(STAGE) build/autoloader build/launcher
-	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(PROFILE_HEADER) \
+	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
 	      assets/param.json $(ICONS) frontend/installer-page/logo.svg $(PAYLOAD_LAUNCHER)
 
 .PHONY: all profile version print-version test test-native icons payload-deps page registry dev clean

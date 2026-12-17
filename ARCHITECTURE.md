@@ -12,33 +12,35 @@ modular page, without an iframe or generated-code patches.
 
 ## Runtime
 
-`tools/build_modular_page.py` stages the modular frontend directory (`index.html`,
-`style.css`, `app.js`, `src/`, `vendor/wobkot/`, `shared/`, and
-`payloads/`). The homescreen build embeds `<profile>-launcher.elf` in `shared/`
-(default: `kstuff-ng-launcher.elf`).
-The entry page (`index.html`) is lightweight (~1.3 KB), while all scripts, Wobkot
+`tools/build_modular_page.py` stages only the minimal modular frontend
+directory (`index.html`, `style.css`, `app.js`, `src/wobkot_bootstrap.js`,
+`src/wobkot_adapter.js`, `src/utils/int64.js`, `vendor/wobkot/`, and `shared/`),
+omitting remote-loader's `site.js`, `loader.js`, `standalone.js`, `net.js`, and
+`payloads/` layers. The homescreen build embeds `<profile>-launcher.elf` and
+`kexp*.bin` in `shared/` (default: `kstuff-ng-launcher.elf`).
+The entry page (`index.html`) is lightweight (~0.9 KB), while all scripts, Wobkot
 firmware data, and binaries are pre-cached individually via HTML5 AppCache
 (`cache.appcache`) and requested via standard relative URLs. This keeps the
 JavaScript heap virtually empty when Wobkot starts, avoiding Out-Of-Memory (OOM)
 crashes on the PS5.
 
-The homescreen page runs `payloads/autoloader.js` as its selection orchestrator:
+The homescreen page runs `frontend/autoloader/app.js` directly:
 
-1. `isJailbroken(api)` probes if the process already has root privileges (`uid 0`
-   via `syscall(24)`). If already jailbroken, it skips the kernel exploit.
-2. If exploitation is needed, `selectExploit(api)` always selects Wobkot Relapse
-   for the supported firmware range.
-3. The orchestrator pre-fetches the Relapse code.
-4. The orchestrator executes Relapse via `await api.executePayload(exploitCode)`.
-   Wobkot's userland and on-screen logging are shared. The exploit's kexp stage
-   loads the ELF configured as `ELFLDR_ELF` and runs its entry in a fresh process.
-5. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its bootstrap embeds the
+1. `app.js` silences `window.writeLog` and `window.alert`, then initializes
+   Wobkot userland via `window.wobkot.initialize()`.
+2. `isJailbroken(chain)` probes if the process already has root privileges
+   (`uid 0` via `syscall(24)`). If already jailbroken, it skips the kernel
+   exploit and triggers `window.close()`.
+3. Otherwise it calls `await window.wobkot.runRelapse()` directly.
+   The exploit's kexp stage loads the ELF configured as `ELFLDR_ELF` and runs
+   its entry in a fresh process.
+4. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its bootstrap embeds the
    active profile's ELF payload (default: kstuff-ng) and calls `elfldr_spawn()`
    to start it as a separate process, then spawns a disposable
    `close-browser.elf` helper that returns the PS5 to the home screen via
    `libSceShellUIUtil.sprx` (`pshomeui:navigateToHome?bootCondition=psButton`)
    so the OS closes `SceNKWebProcess` cleanly without an error dialog. There is
-   no listener and the orchestrator stops after the exploit.
+   no listener and `app.js` triggers a `window.close()` fallback when done.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
 when a process matching `payload.process_name` (e.g. `kstuff.elf`) already
@@ -72,9 +74,9 @@ The build stages the upstream remote-loader sources without modifying the
 submodule:
 
 - `make page`: verify/download the active profile's payload, build its embedded
-  one-shot launcher (`tools/build_launcher.sh`), then stage remote-loader's
-  Wobkot runtime, the `autoloader.js` orchestrator, the Relapse payload, and the
-  launcher into `build/autoloader/`.
+  one-shot launcher (`tools/build_launcher.sh`), then stage only remote-loader's
+  Wobkot glue/runtime, `kexp`, the silent `app.js` runner, and the launcher into
+  `build/autoloader/`.
 - `make all`: stage the installer page, stable pointer and generated HTML; generate
   a compressed C registry and AppCache manifest; compile `installer.elf` with the
   PS5 SDK. Both installers compile remote-loader's `installer/common` sources;
@@ -88,10 +90,10 @@ submodule:
   verified downloads in `build/deps/` for offline rebuilds.
 
 `frontend/autoloader/style.css` and `app.js` keep the homescreen browser
-window silent and blank (no on-screen console, HUD, progress bar, or footer)
-and expose a `window.close()` fallback invoked when `autoloader.js` completes.
-No external web resources are required after the AppCache installation
-completes.
+window silent and blank (no on-screen console, HUD, progress bar, or footer),
+invoke Wobkot directly without remote-loader's socket/queue modules, and trigger
+a `window.close()` fallback when done. No external web resources are required
+after the AppCache installation completes.
 
 Build profiles live in `profiles/<id>.json` and are resolved by
 `tools/profile_config.py` (selected via `PROFILE`, default `kstuff-ng`). Each
@@ -132,7 +134,11 @@ begins immediately in a blank browser window without manual selection prompts or
 on-screen UI. Once caching completes (`cached`, `noupdate`, or `updateready`),
 the page validates the version marker, calls `/install` to create the
 homescreen shortcut, and closes the browser automatically (`window.close()` plus
-the native `wkal_close_browser()` call in `src/main.c`).
+the native `wkal_close_browser()` call in `src/main.c`). On a mid-download
+cache error or incomplete marker during the first attempt, the installer
+silently triggers a single `/clear-webkit-data` self-heal and re-launches with
+`?retry=1`; persistent failures call `/exit`, close the browser, and post a
+native PS5 failure notification.
 
 The cache layout is:
 

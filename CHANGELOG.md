@@ -20,6 +20,12 @@ All notable changes to this project will be documented in this file.
   build independent homescreen shortcuts for other embedded ELF payloads
   (GitHub release or local ELF), each with its own Title ID, loopback port,
   icon, and one-shot launcher.
+* Replaced remote-loader's `site.js`/`loader.js`/`standalone.js` queue layer
+  with a direct Wobkot/Relapse runner in `frontend/autoloader/app.js`, cutting
+  unused runtime modules from the AppCache and WebKit heap.
+* Enabled silent one-shot WebKit cache self-heal on corrupted installer
+  downloads (`?retry=1` guard prevents loops) and clean browser auto-close on
+  both installer success and `/exit`.
 * Removed all on-screen logs, HUD, logo, progress bars, overlays, and footer
   elements from both the homescreen and installer browser windows so the browser
   stays completely blank during execution.
@@ -45,7 +51,7 @@ All notable changes to this project will be documented in this file.
 * Run the offline and native test suites on pushes, pull requests, and release
   builds.
 * Automatically publish a commit-tagged latest release (`v<base>-<sha>`) on
-  every push to `main`.
+  every push to `main`, with Docker Buildx SDK caching and `build/deps/` caching.
 
 ## [v0.8.4] - 2026-11-23
 

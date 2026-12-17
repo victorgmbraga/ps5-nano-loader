@@ -1,10 +1,5 @@
-// Exercise cache completion, failures, unsupported firmwares, auto-close, and
-// the pointer without a PS5.
-//
-// Both the installer page and the pointer stay visually blank (no visible logs
-// or UI elements). When the cache completes, the homescreen shortcut is
-// installed and the browser is closed; on subsequent launches the pointer
-// routes directly to the modular page.
+// Exercise cache completion, silent one-shot self-heal, failures, unsupported
+// firmwares, auto-close, and the pointer without a PS5.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -117,7 +112,7 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
     assert.deepEqual(bare.requests, [], fw + ' must wait for the cache to complete');
   }
 
-  // Unsupported firmware exits before starting the cache, including desktop preview.
+  // Unsupported firmware exits cleanly before starting the cache.
   for (const options of [{ fw: '2.50' }, { fw: '14.00' }, { fw: null, search: '?fw=2.50' }]) {
     const unsupported = runInstaller(options);
     assert.deepEqual(Object.keys(unsupported.listeners), []);
@@ -125,38 +120,83 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
     assert.equal(unsupported.closed(), 1, 'unsupported firmware should request closing the browser');
   }
 
-  // A bad marker must not call /install or close the browser.
+  // Silent one-shot self-heal on mid-download cache error (initial attempt).
   {
-    const test = runInstaller({ incomplete: true });
-    test.listeners.cached();
+    const heal = runInstaller();
+    heal.listeners.downloading();
+    heal.listeners.error();
     await flush();
-    assert(!test.requests.includes('/install'), 'incomplete cache must not trigger /install');
-    assert.equal(test.closed(), 0, 'incomplete cache must not close the browser');
+    assert.deepEqual(heal.requests, ['/clear-webkit-data']);
+    assertAction(heal, '/clear-webkit-data');
+    assert.equal(heal.closed(), 0, 'native installer re-launches browser after self-heal');
   }
 
-  // A failed /install request must not close the browser.
+  // Silent one-shot self-heal on incomplete marker (initial attempt).
+  {
+    const heal = runInstaller({ incomplete: true });
+    heal.listeners.cached();
+    await flush();
+    assert.deepEqual(heal.requests, ['/app/test-version/__complete__', '/clear-webkit-data']);
+    assertAction(heal, '/clear-webkit-data');
+    assert.equal(heal.closed(), 0);
+  }
+
+  // On ?retry=1, persistent corruption must NOT loop: exit cleanly and close browser.
+  for (const scenario of ['download-error', 'incomplete-marker']) {
+    const retry = runInstaller({
+      search: '?v=test-version&retry=1',
+      incomplete: scenario === 'incomplete-marker',
+    });
+    if (scenario === 'download-error') {
+      retry.listeners.downloading();
+      retry.listeners.error();
+    } else {
+      retry.listeners.cached();
+    }
+    await flush();
+    assert(!retry.requests.includes('/clear-webkit-data'),
+      scenario + ' on retry=1 must never trigger another WebKit clear');
+    assertAction(retry, '/exit');
+    assert.equal(retry.closed(), 1);
+  }
+
+  // If /clear-webkit-data itself fails, exit cleanly so the screen does not hang.
+  {
+    const healFails = runInstaller({ requestFails: true });
+    healFails.listeners.downloading();
+    healFails.listeners.error();
+    await flush();
+    assert.deepEqual(healFails.requests, ['/clear-webkit-data', '/exit']);
+    assertAction(healFails, '/exit');
+    assert.equal(healFails.closed(), 1);
+  }
+
+  // A failed /install request exits cleanly.
   {
     const test = runInstaller({ requestFails: true });
     test.listeners.cached();
     await flush();
-    assertAction(test, '/install');
-    assert.equal(test.closed(), 0, 'failed /install must not close the browser');
+    assert.deepEqual(test.requests, ['/app/test-version/__complete__', '/install', '/exit']);
+    assertAction(test, '/exit');
+    assert.equal(test.closed(), 1);
   }
 
-  // Cache error or obsolete event blocks subsequent /install attempts.
+  // Manifest-check error (before downloading) or obsolete exits without clearing WebKit data.
   for (const event of ['error', 'obsolete']) {
     const test = runInstaller();
     test.listeners[event]();
     test.listeners.cached();
     await flush();
-    assert.deepEqual(test.requests, [], event + ' must block /install');
-    assert.equal(test.closed(), 0, event + ' must not close the browser');
+    assert.deepEqual(test.requests, ['/exit'], event + ' before download must exit without clearing cache');
+    assertAction(test, '/exit');
+    assert.equal(test.closed(), 1);
   }
 
-  // Without AppCache the page makes no requests.
+  // Without AppCache, exit cleanly.
   const absent = runInstaller({ noCache: true });
-  assert.equal(absent.requests.length, 0);
-  assert.equal(absent.closed(), 0);
+  assert.deepEqual(absent.requests, ['/exit']);
+  assertAction(absent, '/exit');
+  assert.equal(absent.closed(), 1);
 
   // The pointer renders no visible loading text and redirects on a complete cache.
   const pointerHtml = fs.readFileSync('frontend/pointer/index.html', 'utf8');
@@ -181,5 +221,5 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   await flush();
   assert.equal(pDesk.target(), '/app/test-version/index.html?fw=11.00', '?fw=11.00 desktop preserves fw parameter');
 
-  console.log('Installer checks passed: silent UI, cache events, marker, automatic caching, errors, close and pointer.');
+  console.log('Installer checks passed: silent UI, self-heal, retry guard, cache events, close and pointer.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
