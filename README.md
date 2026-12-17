@@ -22,7 +22,27 @@ This autoloader does it differently:
 - **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch "WebKit Autoloader" from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
 - **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process.
 
-> This build intentionally does not include `autoload.txt`, `elfldr` (port 9021), or Payload Manager. The homescreen app always launches **kstuff-ng** via Wobkot Relapse. Wobkot supports firmwares **3.00–13.60**, while **kstuff-ng** itself only runs on firmwares supported by the bundled kstuff-ng release.
+> Wobkot supports firmwares **3.00–13.60**, while **kstuff-ng** itself only runs on firmwares supported by the bundled kstuff-ng release.
+
+## How this fork differs
+
+This is a fork of [itsPLK/ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader). It tracks upstream for dependency and exploit updates, but trades the general-purpose payload loader for a smaller, single-purpose build:
+
+| | Upstream | This fork |
+|---|---|---|
+| **After the exploit** | Starts an `elfldr` daemon on port 9021 and sends your payloads through Payload Manager or `autoload.txt` | Launches **kstuff-ng** from an embedded one-shot launcher; no daemon, no open port, no payload config |
+| **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | kstuff-ng only, pinned (v1.05) and SHA-256 verified at build time |
+| **First install** | Already jailbroken, or PC host (`webkit-autoloader-host.py`/`.exe` + DNS) | Already jailbroken only; the PC host path was removed |
+| **Release assets** | Installer ELF + PC host | Installer ELF only |
+
+The installer is also hardened:
+
+- The HTTP server binds to `127.0.0.1` only and uses an origin allow-list instead of `*` CORS.
+- `/install`, `/exit`, and `/clear-webkit-data` require `POST` plus the `X-WKALI-Request: 1` header.
+- Clearing WebKit data never follows symlinks, rejects over-long paths, and bounds directory traversal.
+- The `/logs` stream and the `/version` endpoint (which exposed the foreground user ID) were removed.
+
+If you need Payload Manager, `autoload.txt`, or a first install without an existing jailbreak, use the upstream project instead.
 
 
 ## Setup Instructions
@@ -51,7 +71,7 @@ The latest installer payload will re-create the homescreen app and refresh the c
 <Details>
 <Summary><i>Which kstuff-ng version is bundled?</i></Summary>
 
-The build pins the kstuff-ng v1.03 release asset and verifies its SHA-256 before embedding it into the one-shot launcher. Updating kstuff-ng requires rebuilding the launcher and installer from the source tree.
+The build pins the kstuff-ng v1.05 release asset and verifies its SHA-256 before embedding it into the one-shot launcher. Updating kstuff-ng requires rebuilding the launcher and installer from the source tree.
 </Details>
 
 ---

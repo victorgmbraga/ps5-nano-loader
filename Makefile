@@ -25,7 +25,7 @@ export BUILD_VERSION
 
 # Modular homescreen page carrying autoloader.js and the embedded kstuff-ng
 # launcher.
-KSTUFF_TAG ?= v1.03
+KSTUFF_TAG ?= v1.05
 KSTUFF_BIN := build/deps/kstuff.elf
 KSTUFF_LAUNCHER := build/deps/kstuff-launcher.elf
 KSTUFF_LAUNCHER_NAME := kstuff-launcher.elf

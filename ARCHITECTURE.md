@@ -87,7 +87,7 @@ its log lines for progress; it never wraps the exploit or replaces its APIs.
 Completion waits for the queue summary; failures stay visible in the log. The page template supplies the footer's version and build time. No external web
 resources are required after the AppCache installation completes.
 
-`tools/download_deps.sh` downloads the pinned EchoStretch/kstuff-ng v1.03 release
+`tools/download_deps.sh` downloads the pinned EchoStretch/kstuff-ng v1.05 release
 asset and verifies it against the repository-pinned SHA-256 digest, caching a sidecar for offline rebuilds. kexp is the binary bundled by remote-loader. Initialize
 submodules recursively because remote-loader pins Wobkot as its own submodule:
 
@@ -96,8 +96,9 @@ git submodule update --init --recursive
 ```
 
 The stable and pre-release workflows share one build and publish workflow.
-`BUILD_VERSION` is passed through Docker to the staging directory, HTML and
-cache marker, and is used in the installer ELF filename.
+Pushes to `main` automatically build and publish a commit-tagged latest release
+(`v<base>-<sha>`). `BUILD_VERSION` is passed through Docker to the staging
+directory, HTML and cache marker, and is used in the installer ELF filename.
 
 The AppCache tree contains `kstuff-launcher.elf` with kstuff-ng embedded.
 

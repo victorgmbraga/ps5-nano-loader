@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 * Updated [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader) to v0.3.2
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
-* Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.03`.
+* Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
 
 ### Changed
 * The homescreen app now starts **kstuff-ng** directly from an embedded one-shot
@@ -29,6 +29,8 @@ All notable changes to this project will be documented in this file.
 ### CI
 * Run the offline and native test suites on pushes, pull requests, and release
   builds.
+* Automatically publish a commit-tagged latest release (`v<base>-<sha>`) on
+  every push to `main`.
 
 ## [v0.8.4] - 2026-11-23
 

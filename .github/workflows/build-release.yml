@@ -113,6 +113,8 @@ jobs:
           if [[ "$PRERELEASE" == "true" ]]; then
             title="$TAG (pre-release)"
             flags+=(--prerelease)
+          else
+            flags+=(--latest)
           fi
 
           previous_tag="$(git describe --tags --abbrev=0 2>/dev/null || true)"

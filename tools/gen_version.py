@@ -4,13 +4,13 @@
 Version scheme (mirrors the ps5-bdjb-autoloader project):
 
     dev:          <base>-<build_type>-<suffix>
-    stable:       <base>
+    stable:       <base>-<suffix>
     pre-release:  <base>-pre-<suffix>
 
     e.g. 0.0.1-dev-abc1234           clean tree, dev build
          0.0.1-dev-20260806123500    dirty tree — timestamp instead of hash
          0.0.1-pre-abc1234           clean tree, pre-release build
-         0.0.1                       stable build — no hash/timestamp suffix
+         0.0.1-abc1234               clean tree, stable build
 
 The base version comes from WKAL_VERSION in include/wkali.h. BUILD_TYPE is
 taken from the BUILD_TYPE environment variable (default: dev).
@@ -81,7 +81,7 @@ def get_version_info(build_type=None):
     if custom:
         full = f"{base}-{custom}"
     elif build_type == "stable":
-        full = base
+        full = f"{base}-{suffix}"
     else:
         segment = "pre" if build_type == "pre-release" else "dev"
         full = f"{base}-{segment}-{suffix}"

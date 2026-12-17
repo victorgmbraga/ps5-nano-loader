@@ -7,8 +7,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # kstuff-ng is embedded into the homescreen launcher by build_kstuff_launcher.sh.
 KSTUFF_REPO="EchoStretch/kstuff-ng"
-DEFAULT_KSTUFF_TAG="v1.03"
-DEFAULT_KSTUFF_SHA256="f14010100ae5eff5c198f28e66cbe93e5f00c6fc3a276036025ea1e414e3c701"
+DEFAULT_KSTUFF_TAG="v1.05"
+DEFAULT_KSTUFF_SHA256="9eaf97eb17fe570ae8d30d553ff4b980252304ee06826070a5c565245e20bdcf"
 KSTUFF_TAG="${KSTUFF_TAG:-$DEFAULT_KSTUFF_TAG}"
 if [ -z "${KSTUFF_SHA256+x}" ]; then
     if [ "$KSTUFF_TAG" = "$DEFAULT_KSTUFF_TAG" ]; then
