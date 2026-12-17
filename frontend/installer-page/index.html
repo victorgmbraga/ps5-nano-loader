@@ -132,27 +132,6 @@
       pointer-events: none;
     }
 
-    #logContainer {
-      margin-top: 1rem;
-      width: 100%;
-      max-width: 40rem;
-      height: 12rem;
-      background: #000;
-      border: 1px solid #2c3e5a;
-      border-radius: 8px;
-      overflow-y: auto;
-      text-align: left;
-      font-family: monospace;
-      font-size: 0.8rem;
-      padding: 0.5rem;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-      word-wrap: break-word;
-    }
-    #logContainer.error {
-      color: #f00;
-    }
-
     #cacheCorruptOverlay {
       position: fixed;
       top: 0;
@@ -290,8 +269,6 @@
       <div id="progressBar"></div>
       <div id="percent">0%</div>
     </div>
-    <div id="logContainer" hidden></div>
-
   </main>
 
   <footer id="footer">WebKit Autoloader Installer v[[VERSION_PLACEHOLDER]] by PLK (built [[BUILD_TIME_PLACEHOLDER]])<br />This project is free and open source: github.com/victorgmbraga/ps5-webkit-autoloader</footer>
@@ -313,7 +290,6 @@
   var status = document.getElementById('status');
   var repair = document.getElementById('repair');
   var cache = window.applicationCache;
-  var installing = false;
   var failed = false;
   var downloading = false;
   var version = '[[VERSION_PLACEHOLDER]]';
@@ -322,11 +298,7 @@
   var cacheReady = false;
   var detail = document.getElementById('detail');
   var progressBar = document.getElementById('progressBar');
-  var logContainer = document.getElementById('logContainer');
   var repairOverlay = document.getElementById('cacheCorruptOverlay');
-  var logPos = 0;
-  var logXhr = null;
-  var logsStopped = false;
 
   // Action routes require POST and this marker. A cross-origin form cannot set
   // a custom header; the server's CORS allow-list rejects the preflight.
@@ -343,37 +315,6 @@
     progressBar.style.webkitTransform = 'scaleX(' + value / 100 + ')';
     progressBar.style.transform = 'scaleX(' + value / 100 + ')';
     percent.textContent = value + '%';
-  }
-
-  function appendLog(message) {
-    logContainer.hidden = false;
-    logContainer.textContent += message;
-    logContainer.scrollTop = logContainer.scrollHeight;
-  }
-
-  function stopLogs() {
-    logsStopped = true;
-    if (logXhr) logXhr.abort();
-  }
-
-  function pollLogs() {
-    if (logsStopped) return;
-    logXhr = new XMLHttpRequest();
-    logXhr.open('GET', '/logs?pos=' + logPos, true);
-    logXhr.timeout = 5000;
-    logXhr.onload = function () {
-      if (logsStopped) return;
-      if (logXhr.status === 200) {
-        if (logXhr.responseText) appendLog(logXhr.responseText);
-        var nextPos = parseInt(logXhr.getResponseHeader('X-Log-Pos'), 10);
-        if (!isNaN(nextPos)) logPos = nextPos;
-      }
-      setTimeout(pollLogs, logXhr.status === 200 ? 100 : 1000);
-    };
-    logXhr.onerror = logXhr.ontimeout = function () {
-      if (!logsStopped) setTimeout(pollLogs, 1000);
-    };
-    logXhr.send();
   }
 
   document.getElementById('cancelRepair').onclick = function () {
@@ -395,21 +336,19 @@
   // that is not a genuine half-downloaded cache.
   function fail(message, offerRepair) {
     failed = true;
-    stopLogs();
     status.textContent = message;
     status.className = 'error';
     detail.textContent = '';
     progress.className = 'error';
-    logContainer.className = 'error';
     repair.hidden = offerRepair === false;
     repairOverlay.hidden = repair.hidden;
     if (!repair.hidden) repair.focus();
   }
 
   function install() {
-    if (failed || cacheReady || installing) return;
+    if (failed || cacheReady) return;
+    downloading = false;
     cacheReady = true;
-    installing = true;
     setProgress(100);
     status.textContent = 'Installing homescreen shortcut...';
     detail.textContent = 'The offline cache is ready. Keep this page open.';
@@ -422,11 +361,6 @@
       })
       .then(function (response) {
         if (!response.ok) throw new Error('Install failed. Run the installer again.');
-        try {
-          window.localStorage.removeItem('wkal_pending');
-          window.localStorage.removeItem('wkal_exploit');
-        } catch (error) { }
-        stopLogs();
         status.textContent = 'Installed successfully';
         status.className = 'success';
         progress.className = 'success';
@@ -437,7 +371,6 @@
 
   repair.onclick = function () {
     if (!confirm('Clear WebKit browser data and retry the installation?')) return;
-    stopLogs();
     repair.disabled = true;
     status.textContent = 'Clearing WebKit data...';
     document.getElementById('repairMessage').textContent = status.textContent;
@@ -469,10 +402,8 @@
     return;
   }
 
-  pollLogs();
   cache.addEventListener('downloading', function () {
     downloading = true;
-    appendLog('[AppCache] Downloading offline content...\n');
   });
   cache.addEventListener('progress', function (event) {
     if (failed || cacheReady) return;
@@ -487,12 +418,10 @@
       percent.textContent = 'Downloading...';
     }
   });
-  cache.addEventListener('cached', function () { downloading = false; install(); });
-  cache.addEventListener('noupdate', function () { downloading = false; install(); });
+  cache.addEventListener('cached', install);
+  cache.addEventListener('noupdate', install);
   cache.addEventListener('updateready', function () {
-    // Once the cache is ready or the install has started, a late event is just
-    // in-flight noise and must not overwrite the success message.
-    if (installing || failed || cacheReady) return;
+    if (failed || cacheReady) return;
     downloading = false;
     // swapCache() throws InvalidStateError unless the cache is genuinely
     // UPDATEREADY, which is not the case when an update finished having replaced
@@ -504,14 +433,14 @@
     install();
   });
   cache.addEventListener('error', function () {
-    if (failed || cacheReady || installing) return;
+    if (failed || cacheReady) return;
     // An error mid-download means a half-written cache, which clearing WebKit
     // data can fix. An error during the manifest check does not.
     if (downloading) fail('Cache download failed. Run the installer again or clear WebKit data.');
     else fail('The offline cache could not be checked. Run the installer again.', false);
   });
   cache.addEventListener('obsolete', function () {
-    if (failed || cacheReady || installing) return;
+    if (failed || cacheReady) return;
     status.textContent = 'The cached manifest was superseded. Re-run the installer to finish.';
   });
   setTimeout(function () {

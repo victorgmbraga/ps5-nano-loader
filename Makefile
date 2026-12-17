@@ -25,7 +25,7 @@ export BUILD_VERSION
 
 # Modular homescreen page carrying autoloader.js and the embedded kstuff-ng
 # launcher.
-KSTUFF_TAG ?= v1.00
+KSTUFF_TAG ?= v1.03
 KSTUFF_BIN := build/deps/kstuff.elf
 KSTUFF_LAUNCHER := build/deps/kstuff-launcher.elf
 KSTUFF_LAUNCHER_NAME := kstuff-launcher.elf
@@ -71,7 +71,7 @@ $(INSTALLER_LOGO): assets/icon.svg
 payload-deps:
 	./tools/download_deps.sh
 
-$(KSTUFF_BIN):
+$(KSTUFF_BIN): tools/download_deps.sh
 	./tools/download_deps.sh
 	@test -s $@
 
@@ -95,7 +95,6 @@ registry: version page $(INSTALLER_LOGO)
 	cp frontend/installer-page/index.html $(INSTALLER_LOGO) $(STAGE)/
 	cp frontend/pointer/index.html $(STAGE)/app/index.html
 	cp -R build/autoloader/. $(STAGE)/app/$(BUILD_VERSION)/
-	@echo "$(BUILD_VERSION)" > $(STAGE)/VERSION
 	$(PYTHON) tools/gen_file_registry.py $(STAGE) $(word 1,$(REGISTRY)) $(word 2,$(REGISTRY))
 
 $(ELF): registry icons $(SRCS) $(wildcard include/*.h) $(wildcard src/*.h) $(INSTALLER_COMMON_HEADERS)

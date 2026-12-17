@@ -4,7 +4,6 @@
  * the cache is complete and shuts the server down).
  */
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
@@ -180,43 +179,6 @@ enum MHD_Result http_on_request(void *cls, struct MHD_Connection *conn,
         MHD_add_response_header(resp, "Content-Type", "text/plain");
         http_status = MHD_HTTP_OK;
         atomic_store(&http_keep_running, 0);
-    } else if (strcmp(url, ROUTE_VERSION) == 0) {
-        resp = MHD_create_response_from_buffer(strlen(WKAL_FULL_VERSION),
-                                               (void *)WKAL_FULL_VERSION,
-                                               MHD_RESPMEM_PERSISTENT);
-        MHD_add_response_header(resp, "Content-Type", "text/plain");
-        extern int sceUserServiceGetForegroundUser(int *);
-        int uid = -1;
-        if (sceUserServiceGetForegroundUser(&uid) == 0 && uid > 0) {
-            char uid_hdr[32];
-            snprintf(uid_hdr, sizeof(uid_hdr), "%08x", (unsigned int)uid);
-            MHD_add_response_header(resp, "X-User-Id", uid_hdr);
-        }
-    } else if (strcmp(url, "/logs") == 0) {
-        const char *pos_str = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "pos");
-        size_t pos = 0;
-        if (pos_str) pos = (size_t)strtoull(pos_str, NULL, 10);
-
-        char *logs = malloc(16384 + 64);
-        if (logs) {
-            size_t copied = installer_wait_logs(&pos, logs, 16384);
-            /* Append the new pos as an HTTP header so the client knows */
-            resp = MHD_create_response_from_buffer(copied, (void *)logs, MHD_RESPMEM_MUST_FREE);
-            if (resp == NULL) {
-                free(logs);
-                return MHD_NO;
-            }
-            char pos_hdr[64];
-            snprintf(pos_hdr, sizeof(pos_hdr), "%zu", pos);
-            MHD_add_response_header(resp, "X-Log-Pos", pos_hdr);
-            MHD_add_response_header(resp, "Content-Type", "text/plain");
-        } else {
-            const char *oom = "500 Internal Server Error\n";
-            resp = MHD_create_response_from_buffer(strlen(oom), (void *)oom, MHD_RESPMEM_PERSISTENT);
-            if (resp != NULL)
-                MHD_add_response_header(resp, "Content-Type", "text/plain");
-            http_status = MHD_HTTP_INTERNAL_SERVER_ERROR;
-        }
     } else if (strcmp(url, ROUTE_CLEAR_WEBKIT_DATA) == 0) {
         int err = installer_clear_webkit_data();
         if (err == 0) {
@@ -238,9 +200,7 @@ enum MHD_Result http_on_request(void *cls, struct MHD_Connection *conn,
     } else {
         const FileEntry *entry = registry_lookup(url);
         if (entry) {
-            /* Keep repeated root requests and log polling out of the on-screen
-             * log; retain /index.html to show its explicit cache download. */
-            if (strcmp(url, ROUTE_INDEX) != 0 && strcmp(url, "/logs") != 0) {
+            if (strcmp(url, ROUTE_INDEX) != 0) {
                 installer_log("[HTTP] Serving %s (size: %u)\n", url, entry->size);
             }
             void *payload = (void *)entry->data;

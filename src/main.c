@@ -86,7 +86,6 @@ static pid_t find_pid(const char *name) {
 /* PS5 System Calls (Internal) */
 extern int sceNetCtlInit();
 extern int sceUserServiceInitialize(void *);
-extern int sceUserServiceGetForegroundUser(int *);
 
 __attribute__((used)) volatile const char wkali_version_sig[] =
     "WKALI_VER:" WKAL_FULL_VERSION;
@@ -151,19 +150,11 @@ int main(void) {
 
     installer_log("[WKALI] Server running. Waiting for the browser to cache content...\n");
 
-    /* Query foreground user ID to pass to the frontend URL so the UI can
-     * display the exact /user/home/<userid>/webkit/shell/ path in prompts. */
-    int uid = -1;
-    char uid_param[32] = "";
-    if (sceUserServiceGetForegroundUser(&uid) == 0 && uid > 0) {
-        snprintf(uid_param, sizeof(uid_param), "&uid=%08x", (unsigned int)uid);
-    }
-
     /* Launch the browser at a versioned URL so the old AppCache master entry
      * for "/" is never served from the previous install. */
     char browser_url[256];
     snprintf(browser_url, sizeof(browser_url),
-             "http://127.0.0.1:%d/?v=%s%s", WKALI_PORT, WKAL_FULL_VERSION, uid_param);
+             "http://127.0.0.1:%d/?v=%s", WKALI_PORT, WKAL_FULL_VERSION);
     ps5_launch_browser(browser_url);
 
     /* Main loop — runs until /install succeeds (which also installs the
@@ -183,8 +174,8 @@ int main(void) {
                           webkit_clear_attempts);
                 char retry_url[256];
                 snprintf(retry_url, sizeof(retry_url),
-                         "http://127.0.0.1:%d/?v=%s%s&retry=1",
-                         WKALI_PORT, WKAL_FULL_VERSION, uid_param);
+                         "http://127.0.0.1:%d/?v=%s&retry=1",
+                         WKALI_PORT, WKAL_FULL_VERSION);
                 ps5_launch_browser(retry_url);
             } else {
                 installer_log("[WKALI] WebKit clear already attempted %d time(s), not re-launching.\n",
@@ -197,11 +188,8 @@ int main(void) {
     if (atomic_load(&install_completed)) {
         installer_notify("WebKit Autoloader v%s cached successfully!", WKAL_FULL_VERSION);
     }
-    installer_log_wakeup();
-
-    /* Give the /logs thread half a second to wake up and flush the final logs 
-     * over the network before we aggressively kill the MHD daemon and all sockets. */
-    usleep(500000); 
+    /* Give the final action response time to reach the browser. */
+    usleep(500000);
 
     if (daemon)
         MHD_stop_daemon(daemon);

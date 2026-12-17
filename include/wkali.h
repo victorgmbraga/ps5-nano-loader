@@ -23,7 +23,6 @@
 #define ROUTE_INDEX_HTML "/index.html"
 #define ROUTE_CACHE_MANIFEST "/cache.appcache"
 #define ROUTE_INSTALL "/install"
-#define ROUTE_VERSION "/version"
 #define ROUTE_CLEAR_WEBKIT_DATA "/clear-webkit-data"
 #define ROUTE_EXIT "/exit"
 

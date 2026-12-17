@@ -8,6 +8,7 @@ Scans <dist_dir> recursively and produces:
   - <dist_dir>/cache.appcache        (AppCache manifest listing all files)
 
 Usage: gen_file_registry.py <dist_dir> <header_out> <source_out>
+Use the same BUILD_VERSION as the staging step when invoking this directly.
 """
 
 import os
@@ -51,44 +52,12 @@ def detect_content_type(path):
 
 VERSION_PLACEHOLDER = b"[[VERSION_PLACEHOLDER]]"
 BUILD_TIME_PLACEHOLDER = b"[[BUILD_TIME_PLACEHOLDER]]"
-APP_DIR_PLACEHOLDER = b"[[APP_DIR_PLACEHOLDER]]"
 
 
-def get_version_info_with_handoff(dist_dir):
-    """Return version_info for the build, preferring the VERSION handoff file
-    written by the Makefile staging rule over a freshly computed value.
-
-    The staged app directory lives at /app/<full-version>/, so the version used
-    for the directory and the one used to generate the pointer/marker content
-    must be identical. Recomputed timestamps (dirty-tree dev builds) could
-    straddle a second boundary, so the recipe pins it in dist/VERSION."""
-    info = get_version_info()
-    try:
-        with open(os.path.join(dist_dir, "VERSION"), "r", encoding="utf-8") as f:
-            pinned = f.read().strip()
-        if pinned:
-            info = dict(info)
-            info["full"] = pinned
-    except OSError:
-        pass
-    return info
-
-
-def apply_version_placeholder(path, data, version, build_time, versioned_paths):
-    """Replace [[VERSION_PLACEHOLDER]]/[[BUILD_TIME_PLACEHOLDER]] in versioned HTML files."""
-    if path.endswith(".html") or path in versioned_paths:
+def apply_version_placeholders(path, data, version, build_time):
+    if path.endswith(".html"):
         data = data.replace(VERSION_PLACEHOLDER, version.encode("utf-8"))
         data = data.replace(BUILD_TIME_PLACEHOLDER, build_time.encode("utf-8"))
-    return data
-
-
-def apply_pointer_placeholder(path, data, version):
-    """Replace the tokens in the stable /app/index.html pointer page. It needs
-    the versioned app directory name (for the redirect + marker fetch) and the
-    expected marker content, both of which are the full version string."""
-    if path == "/app/index.html":
-        data = data.replace(APP_DIR_PLACEHOLDER, version.encode("utf-8"))
-        data = data.replace(VERSION_PLACEHOLDER, version.encode("utf-8"))
     return data
 
 
@@ -114,7 +83,7 @@ def compress_entry(data):
     return comp, True
 
 
-def build_manifest(files, version, build_time, app_dir, pointer_path, marker_path):
+def build_manifest(files, version, build_time, pointer_path, marker_path):
     """Cache the app, the stable pointer, then the version marker.
 
     The autoloader is packaged as one modular Wobkot application directory.
@@ -136,8 +105,6 @@ def build_manifest(files, version, build_time, app_dir, pointer_path, marker_pat
         "",
         "NETWORK:",
         "/install",
-        "/version",
-        "/logs",
         "/clear-webkit-data",
         "/exit",
 
@@ -172,7 +139,7 @@ def main():
         print(f"Error: {dist_dir} not found or not a directory.")
         sys.exit(1)
 
-    version_info = get_version_info_with_handoff(dist_dir)
+    version_info = get_version_info()
     version = version_info["full"]
     app_dir = "/app/" + version
     pointer_path = "/app/index.html"
@@ -186,10 +153,6 @@ def main():
     with open(marker_full, "w", encoding="utf-8") as f:
         f.write(version)
 
-    # Files that carry the version/badge and get the placeholders replaced:
-    # installer page at the dist root, and the versioned autoloader app index.
-    versioned_paths = ("/index.html", app_dir + "/index.html")
-
     files = []
     for root, dirs, names in os.walk(dist_dir):
         dirs.sort()
@@ -198,7 +161,7 @@ def main():
                 continue  # regenerated below
             full = os.path.join(root, name)
             rel = os.path.relpath(full, dist_dir).replace(os.sep, "/")
-            if rel == "VERSION" or name.startswith("."):
+            if name.startswith("."):
                 continue
             files.append((f"/{rel}", full))
     files.sort(key=lambda f: f[0])
@@ -207,7 +170,7 @@ def main():
     manifest_path = os.path.join(dist_dir, "cache.appcache")
     with open(manifest_path, "w") as f:
         f.write(build_manifest(files, version, version_info["build_time"],
-                               app_dir, pointer_path, marker_path))
+                               pointer_path, marker_path))
 
     files.append((f"/cache.appcache", manifest_path))
     files.sort(key=lambda f: f[0])
@@ -249,9 +212,7 @@ def main():
         for i, (path, full) in enumerate(files):
             with open(full, "rb") as f:
                 data = f.read()
-            data = apply_version_placeholder(path, data, version,
-                                             version_info["build_time"], versioned_paths)
-            data = apply_pointer_placeholder(path, data, version)
+            data = apply_version_placeholders(path, data, version, version_info["build_time"])
             stored, compressed = compress_entry(data)
             emit_c_array(out, f"file_{i}", stored)
             out.write("\n")

@@ -7,12 +7,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+const FW = ['3.00', '3.10', '3.20', '4.00', '4.02', '4.03', '4.50', '4.51',
+  '5.00', '5.02', '5.10', '5.50', '6.00', '6.72', '7.00', '7.61', '8.60', '9.00', '9.05', '9.60',
+  '10.01', '11.00', '11.40', '12.00', '12.02', '12.70', '13.00', '13.60'];
+
 function setup(file, options = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const code = html.match(/<script>([\s\S]*?)<\/script>/)[1]
-    .replaceAll('[[VERSION_PLACEHOLDER]]', 'test-version')
-    .replaceAll('[[APP_DIR_PLACEHOLDER]]', 'test-version');
-  const nodes = Object.fromEntries(['status', 'repair', 'progress', 'percent', 'detail', 'progressBar', 'logContainer',
+    .replaceAll('[[VERSION_PLACEHOLDER]]', 'test-version');
+  const nodes = Object.fromEntries(['status', 'repair', 'progress', 'percent', 'detail', 'progressBar',
     'cacheCorruptOverlay', 'cancelRepair', 'repairMessage']
     .map(key => [key, { hidden: true, className: '', textContent: '', style: {}, focus() {},
       setAttribute(key, value) { this[key] = String(value); },
@@ -25,28 +28,15 @@ function setup(file, options = {}) {
   nodes.progress['aria-valuenow'] = '0';
   const requests = [];
   const requestOptions = [];
-  const logRequests = [];
   const listeners = {};
   let swaps = 0;
   let target;
-  const saved = new Map(Object.entries(options.seed || {}));
   const sandbox = {
     URLSearchParams,
-    XMLHttpRequest: function () {
-      this.open = (method, path) => { this.path = path; };
-      this.send = () => { logRequests.push(this); };
-      this.abort = () => { this.aborted = true; };
-      this.getResponseHeader = () => '42';
-    },
     document: { getElementById: key => nodes[key] },
     navigator: {
       userAgent: options.fw ? 'PlayStation 5/' + options.fw : (options.ua !== undefined ? options.ua : 'Mozilla/5.0'),
       onLine: options.onLine !== undefined ? options.onLine : true,
-    },
-    localStorage: {
-      getItem: key => (saved.has(key) ? saved.get(key) : null),
-      setItem: (key, value) => { saved.set(key, value); },
-      removeItem: key => { saved.delete(key); },
     },
     location: {
       search: options.search || '', pathname: '/', replace: path => { target = path; },
@@ -80,7 +70,7 @@ function setup(file, options = {}) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
-  return { nodes, requests, requestOptions, logRequests, listeners, swaps: () => swaps, target: () => target, saved };
+  return { nodes, requests, requestOptions, listeners, swaps: () => swaps, target: () => target };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -98,7 +88,7 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   { fw: '11.00', ...options });
 
 (async () => {
-  // 1. On supported firmware, cache completion is enough to install automatically.
+  // Cache completion is enough to install automatically.
   for (const event of ['cached', 'noupdate', 'updateready']) {
     for (const status of [4, 5]) {
       const test = runInstaller({ status });
@@ -113,52 +103,28 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
       assert.match(test.nodes.status.textContent, /Installed/);
       assert.equal(test.nodes.status.className, 'success');
       assert.equal(test.nodes.progress.className, 'success');
-      assert.equal(test.logRequests[0].aborted, true, 'stop polling when the server shuts down');
       test.listeners.cached();
       assert.equal(test.nodes.progress.className, 'success', 'late cache events must preserve success');
     }
   }
 
-  // Successful install clears both pending and legacy exploit keys.
-  const rerun = setup('frontend/installer-page/index.html',
-    { fw: '11.00', seed: { wkal_exploit: 'relapse', wkal_pending: 'relapse' } });
-  rerun.listeners.cached();
-  await flush();
-  assert.equal(rerun.saved.get('wkal_pending'), undefined, 'pending must be cleared');
-  assert.equal(rerun.saved.get('wkal_exploit'), undefined, 'legacy exploit key must be cleared');
+  // Supported firmware starts caching on bare load without user interaction.
+  for (const fw of FW) {
+    const bare = runInstaller({ fw });
+    assert.equal(typeof bare.listeners.cached, 'function', fw + ' must start caching');
+    assert.equal(bare.nodes.progress.hidden, false, fw + ' must show progress');
+    assert.deepEqual(bare.requests, [], fw + ' must wait for the cache to complete');
+  }
 
-  // 2. On bare load, caching starts immediately without user prompt or clicks.
-  const bare = setup('frontend/installer-page/index.html', { fw: '11.00' });
-  assert(Object.keys(bare.listeners).length > 0, 'caching must start immediately on supported firmware');
-  assert.equal(bare.nodes.progress.hidden, false);
-  assert.equal(bare.logRequests[0].path, '/logs?pos=0');
-  bare.logRequests[0].status = 200;
-  bare.logRequests[0].responseText = '[WKALI] Caching content\n';
-  bare.logRequests[0].onload();
-  assert.equal(bare.nodes.logContainer.hidden, false);
-  assert.match(bare.nodes.logContainer.textContent, /Caching content/);
+  // Unsupported firmware exits before starting the cache, including desktop preview.
+  for (const options of [{ fw: '2.50' }, { fw: '14.00' }, { fw: null, search: '?fw=2.50' }]) {
+    const unsupported = runInstaller(options);
+    assert.match(unsupported.nodes.status.textContent, /Unsupported/);
+    assert.deepEqual(Object.keys(unsupported.listeners), []);
+    assertAction(unsupported, '/exit');
+  }
 
-  // 3. Unsupported firmware refuses outright and signals /exit to the server
-  const unsupported = setup('frontend/installer-page/index.html', { fw: '2.50' });
-  assert.match(unsupported.nodes.status.textContent, /Unsupported/);
-  assert.equal(Object.keys(unsupported.listeners).length, 0, 'unsupported firmware must not start caching');
-  assert(unsupported.requests.includes('/exit'), 'unsupported firmware must signal /exit');
-  assertAction(unsupported, '/exit');
-
-  // Desktop preview testing via ?fw= parameter:
-  const desktopUnsupported = setup('frontend/installer-page/index.html', { ua: 'Mozilla/5.0', search: '?fw=2.50' });
-  assert.match(desktopUnsupported.nodes.status.textContent, /Unsupported/);
-  assert.equal(Object.keys(desktopUnsupported.listeners).length, 0);
-  assert(desktopUnsupported.requests.includes('/exit'));
-  assertAction(desktopUnsupported, '/exit');
-
-  // 4. Failed install reports error and offers repair.
-  const failed = runInstaller({ requestFails: true });
-  failed.listeners.cached();
-  await flush();
-  assert.equal(failed.nodes.repair.hidden, false);
-
-  // 5. Progress is reported, and never claims 100% before the cache is complete.
+  // Progress reaches 100% only once the cache is complete.
   const meter = runInstaller();
   meter.listeners.progress({ loaded: 1, total: 4 });
   assert.equal(meter.nodes.progress['aria-valuenow'], '25');
@@ -176,17 +142,21 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   assert.equal(meter.nodes.progress.className, 'success');
   assert.equal(meter.nodes.percent.textContent, '100%');
 
-  // 6. A download that finishes but whose marker does not match is a real failure.
+  // A bad marker or failed installation offers repair.
   for (const options of [{ incomplete: true }, { requestFails: true }]) {
     const test = runInstaller(options);
     test.listeners.downloading();
     test.listeners.cached();
     await flush();
-    assert.equal(test.nodes.repair.hidden, false, 'a bad marker must offer repair');
-    if (options.incomplete) assert(!test.requests.includes('/install'));
+    assert.equal(test.nodes.repair.hidden, false);
+    if (options.incomplete) {
+      assert(!test.requests.includes('/install'));
+    } else {
+      assertAction(test, '/install');
+    }
   }
 
-  // 7. An error during a download is corruption; one during the check is not, and
+  // An error during a download is corruption; one during the check is not, and
   // neither may be silent.
   const during = runInstaller();
   during.listeners.downloading();
@@ -194,7 +164,6 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   assert.equal(during.nodes.repair.hidden, false, 'a download failure must offer repair');
   assert.equal(during.nodes.cacheCorruptOverlay.hidden, false);
   assert.equal(during.nodes.status.className, 'error');
-  assert.equal(during.logRequests[0].aborted, true, 'stop polling after a cache failure');
   during.nodes.cancelRepair.onclick();
   assert.equal(during.nodes.cacheCorruptOverlay.hidden, true);
   assert.deepEqual(during.requests, [], 'dismissing repair must not clear browser data');
@@ -221,7 +190,7 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
     }
   }
 
-  // 8. Repair is offered but does nothing until confirmed.
+  // Repair is offered but does nothing until confirmed.
   const silent = runInstaller();
   silent.listeners.error();
   silent.nodes.repair.onclick();
@@ -237,33 +206,30 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   assertAction(repair, '/clear-webkit-data');
   assert.match(repair.nodes.status.textContent, /cleared/);
 
-  // 9. Without AppCache there is nothing to do and nothing is requested.
+  // Without AppCache the page displays an error and makes no requests.
   const absent = runInstaller({ noCache: true });
   assert.equal(absent.requests.length, 0);
   assert.match(absent.nodes.status.textContent, /does not support/);
 
-  // 10. The pointer redirects only on a complete cache to the unified index.html.
-  for (const incomplete of [false, true]) {
-    const pointer = setup('frontend/pointer/index.html', { incomplete, fw: '11.00', onLine: true });
+  // The pointer redirects on a complete cache, both online and offline.
+  for (const options of [{}, { onLine: false }, { incomplete: true }]) {
+    const pointer = setup('frontend/pointer/index.html', { fw: '11.00', ...options });
     await flush();
-    assert.equal(pointer.target(), incomplete ? undefined : '/app/test-version/index.html');
-    if (incomplete) assert.match(pointer.nodes.status.textContent, /incomplete/);
+    assert.equal(pointer.target(), options.incomplete ? undefined : '/app/test-version/index.html');
+    if (options.incomplete) assert.match(pointer.nodes.status.textContent, /incomplete/);
   }
 
-  const pUnsupported = setup('frontend/pointer/index.html', { fw: '2.50' });
-  await flush();
-  assert.equal(pUnsupported.target(), undefined);
-  assert.match(pUnsupported.nodes.status.textContent, /Unsupported/);
+  for (const options of [{ fw: '2.50' }, { fw: '14.00' }, { search: '?fw=2.50' }]) {
+    const unsupported = setup('frontend/pointer/index.html', options);
+    await flush();
+    assert.equal(unsupported.target(), undefined);
+    assert.match(unsupported.nodes.status.textContent, /Unsupported/);
+  }
 
   // Desktop preview testing via ?fw= query parameter:
   const pDesk = setup('frontend/pointer/index.html', { ua: 'Mozilla/5.0', search: '?fw=11.00' });
   await flush();
   assert.equal(pDesk.target(), '/app/test-version/index.html?fw=11.00', '?fw=11.00 desktop preserves fw parameter');
-
-  const pDeskUnsupported = setup('frontend/pointer/index.html', { ua: 'Mozilla/5.0', search: '?fw=2.50' });
-  await flush();
-  assert.equal(pDeskUnsupported.target(), undefined, '?fw=2.50 desktop must not redirect');
-  assert.match(pDeskUnsupported.nodes.status.textContent, /Unsupported/);
 
   console.log('Installer checks passed: cache events, marker, automatic caching, errors, repair and pointer.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

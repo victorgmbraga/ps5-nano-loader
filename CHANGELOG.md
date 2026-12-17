@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 * Updated [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader) to v0.3.2
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
+* Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.03`.
 
 ### Changed
 * The homescreen app now starts **kstuff-ng** directly from an embedded one-shot
@@ -16,6 +17,7 @@ All notable changes to this project will be documented in this file.
 * Removed the PC host setup path; the installer ELF must be loaded with an
   existing jailbreak.
 * Removed the Poops exploit path; the homescreen app always uses Wobkot Relapse.
+* Removed the native log stream and legacy version endpoint from the installer.
 
 ### Security
 * Bind the installer HTTP server to `127.0.0.1` only and replace the `*` CORS

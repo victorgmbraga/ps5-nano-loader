@@ -87,7 +87,7 @@ its log lines for progress; it never wraps the exploit or replaces its APIs.
 Completion waits for the queue summary; failures stay visible in the log. The page template supplies the footer's version and build time. No external web
 resources are required after the AppCache installation completes.
 
-`tools/download_deps.sh` downloads the pinned EchoStretch/kstuff-ng v1.00 release
+`tools/download_deps.sh` downloads the pinned EchoStretch/kstuff-ng v1.03 release
 asset and verifies it against the repository-pinned SHA-256 digest, caching a sidecar for offline rebuilds. kexp is the binary bundled by remote-loader. Initialize
 submodules recursively because remote-loader pins Wobkot as its own submodule:
 
@@ -95,8 +95,9 @@ submodules recursively because remote-loader pins Wobkot as its own submodule:
 git submodule update --init --recursive
 ```
 
-`build_release.sh` pins `BUILD_VERSION` once across Docker and HTML/cache
-generation, then writes the versioned installer ELF.
+The stable and pre-release workflows share one build and publish workflow.
+`BUILD_VERSION` is passed through Docker to the staging directory, HTML and
+cache marker, and is used in the installer ELF filename.
 
 The AppCache tree contains `kstuff-launcher.elf` with kstuff-ng embedded.
 
@@ -146,12 +147,10 @@ Wobkot/Relapse staging tree with no Poops or Lua runtime.
 POST-only action gate, and `tools/test_webkit_cleaner.py` checks that the native
 cleaner does not follow symlinks or truncate long paths.
 `tools/test_installer.js` checks the installer's cache events, the marker gate,
-immediate automatic caching on bare load, error handling, repair confirmation and
-pointer redirection.
-`tools/test_selection_flow.js` checks that automatic caching begins across all
-supported firmwares, that unsupported firmwares are gated and rejected, that the
-pointer routes to `index.html`, that `selectExploit()` always chooses Wobkot Relapse, that the homescreen page stops after the exploit, and that the modular
-Wobkot files are staged and cached. `SIMULATE=1|2` builds and
+automatic caching across supported firmwares, rejection outside the supported
+range, error handling, repair confirmation and pointer redirection.
+`tools/test_selection_flow.js` checks the homescreen flow with mocked APIs
+and checks that the server gates the manifest per request. `SIMULATE=1|2` builds and
 `tools/build_cache_corruption_test_elfs.sh` cover failed-cache repair.
 
 None of this can establish exploit reliability; that needs a PS5 hardware run.

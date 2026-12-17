@@ -51,7 +51,7 @@ The latest installer payload will re-create the homescreen app and refresh the c
 <Details>
 <Summary><i>Which kstuff-ng version is bundled?</i></Summary>
 
-The build pins the kstuff-ng v1.00 release asset and verifies its SHA-256 before embedding it into the one-shot launcher. Updating kstuff-ng requires rebuilding the launcher and installer from the source tree.
+The build pins the kstuff-ng v1.03 release asset and verifies its SHA-256 before embedding it into the one-shot launcher. Updating kstuff-ng requires rebuilding the launcher and installer from the source tree.
 </Details>
 
 ---
