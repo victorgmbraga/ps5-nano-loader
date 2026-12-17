@@ -17,7 +17,8 @@ taken from the BUILD_TYPE environment variable (default: dev).
 
 When CUSTOM_VERSION is set, it is appended to the base version and takes
 precedence over the build type (e.g. CUSTOM_VERSION=cache-test -> 0.0.1-cache-test).
-The custom suffix is also shown in the PS5 homescreen app title.
+The PS5 homescreen title uses the profile's app_name without the base version
+(appending only CUSTOM_VERSION when set).
 
 Usage:
     gen_version.py                 # (re)generate version header and app metadata
@@ -98,6 +99,7 @@ def get_version_info(build_type=None):
         "build_time": datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S UTC"
         ),
+        "custom": custom,
         "title": full if custom else base,
     }
 
@@ -123,7 +125,8 @@ def render_param_json(profile, info, template_path=PARAM_TEMPLATE):
     param["deeplinkUri"] = f"http://127.0.0.1:{profile['port']}/app/index.html"
     localized = param.setdefault("localizedParameters", {})
     en_us = localized.setdefault("en-US", {})
-    en_us["titleName"] = f"{profile['app_name']} v{info['title']}"
+    custom = (info.get("custom") or "").strip() if isinstance(info, dict) else ""
+    en_us["titleName"] = f"{profile['app_name']} ({custom})" if custom else profile["app_name"]
     return (json.dumps(param, indent=4) + "\n").encode("utf-8")
 
 

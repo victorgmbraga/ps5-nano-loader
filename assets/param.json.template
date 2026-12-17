@@ -5,7 +5,7 @@
     "localizedParameters": {
         "defaultLanguage": "en-US",
         "en-US": {
-            "titleName": "[[APP_NAME_PLACEHOLDER]] v[[VERSION_PLACEHOLDER]]"
+            "titleName": "[[APP_NAME_PLACEHOLDER]]"
         }
     }
 }

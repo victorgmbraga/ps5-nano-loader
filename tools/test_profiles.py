@@ -124,8 +124,8 @@ def main():
         ):
             require(snippet in hdr, f"missing in generated wkali_profile.h: {snippet}")
 
-        # Generated param.json
-        param_bytes = gen_version.render_param_json(custom, {"title": "0.9.1"})
+        # Generated param.json (no base version in homescreen menu title)
+        param_bytes = gen_version.render_param_json(custom, {"title": "0.9.1", "custom": ""})
         param = json.loads(param_bytes.decode("utf-8"))
         require(param["titleId"] == "WKFT00001", "param.json titleId mismatch")
         require(
@@ -133,8 +133,15 @@ def main():
             "param.json deeplinkUri mismatch",
         )
         require(
-            param["localizedParameters"]["en-US"]["titleName"] == "FTP & Tools '26 v0.9.1",
-            "param.json titleName mismatch",
+            param["localizedParameters"]["en-US"]["titleName"] == "FTP & Tools '26",
+            "param.json titleName must omit base version",
+        )
+        param_custom = json.loads(
+            gen_version.render_param_json(custom, {"title": "0.9.1-test", "custom": "test"}).decode("utf-8")
+        )
+        require(
+            param_custom["localizedParameters"]["en-US"]["titleName"] == "FTP & Tools '26 (test)",
+            "param.json titleName should keep explicit custom suffix without base version",
         )
 
         # download_deps.sh local payload verification (good and bad SHA-256)
