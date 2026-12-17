@@ -9,136 +9,16 @@ on:
         required: false
         default: main
       custom_version:
-        description: 'Optional version suffix appended to the base version (e.g. cache-test -> 0.2.2-cache-test). Leave empty for auto 0.2.2-pre-<githash>.'
+        description: 'Optional version suffix, such as cache-test. Leave empty for the default pre-release suffix.'
         type: string
         required: false
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    env:
-      BUILD_TYPE: pre-release
-      CUSTOM_VERSION: ${{ inputs.custom_version }}
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-      full_version: ${{ steps.version.outputs.full_version }}
-      sha: ${{ steps.version.outputs.sha }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.branch }}
-          fetch-depth: 0
-          submodules: recursive
-
-      - name: Extract Version
-        id: version
-        run: |
-          VERSION=$(grep '#define WKAL_VERSION' include/wkali.h | awk '{print $3}' | tr -d '"' | tr -d '\r')
-          if [ -z "$VERSION" ]; then
-            echo "Error: Could not find WKAL_VERSION in include/wkali.h"
-            exit 1
-          fi
-          echo "Extracted base version: $VERSION"
-          FULL=$(python3 tools/gen_version.py --print)
-          echo "Full version: $FULL"
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "full_version=${FULL}" >> $GITHUB_OUTPUT
-          echo "tag=v${FULL}" >> $GITHUB_OUTPUT
-          echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
-
-      - name: Check if release exists
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ steps.version.outputs.tag }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Aborting."
-            exit 1
-          fi
-          echo "Release $TAG does not exist. Proceeding."
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Run offline tests
-        run: make test
-
-      - name: Run native helper tests
-        run: make test-native
-
-      - name: Build WebKit Autoloader Installer
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          chmod +x build_release.sh
-          ./build_release.sh
-
-      - name: Upload Installer ELF
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-build
-          path: webkit-autoloader-installer_v*.elf
-          retention-days: 1
-
-  create-release:
-    needs: build-linux
-    runs-on: ubuntu-latest
+  release:
     permissions:
       contents: write
-    steps:
-      - name: Checkout repository (for git history)
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.branch }}
-          fetch-depth: 0
-
-      - name: Download Installer ELF
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-build
-          path: .
-
-      - name: Create Pre-Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${{ needs.build-linux.outputs.tag }}"
-          FULL="${{ needs.build-linux.outputs.full_version }}"
-          SHA="${{ needs.build-linux.outputs.sha }}"
-          REPO="${{ github.repository }}"
-
-          ELF="webkit-autoloader-installer_v${FULL}.elf"
-
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -n "$PREV_TAG" ]; then
-            CHANGELOG="**Full Changelog** (since [${PREV_TAG}](https://github.com/${REPO}/releases/tag/${PREV_TAG})): https://github.com/${REPO}/compare/${PREV_TAG}...${TAG}"
-          else
-            CHANGELOG="First Release."
-          fi
-
-          cat > release_body.md <<EOF
-          > [!WARNING]
-          > This is a **pre-release / test build** from branch \`${{ inputs.branch }}\`. It is intended for early testing and may contain bugs, experimental features, or unfinished changes.
-
-          ## Downloads
-
-          | Platform | File |
-          |---|---|
-          | **PS5** (installer payload) | [${ELF}](https://github.com/${REPO}/releases/download/${TAG}/${ELF}) |
-
-          ---
-
-          ${CHANGELOG}
-          EOF
-
-          gh release create "$TAG" \
-            --prerelease \
-            --target "$SHA" \
-            --title "$TAG (pre-release)" \
-            --notes-file release_body.md \
-            "$ELF"
+    uses: ./.github/workflows/build-release.yml
+    with:
+      prerelease: true
+      ref: ${{ inputs.branch }}
+      custom_version: ${{ inputs.custom_version }}
