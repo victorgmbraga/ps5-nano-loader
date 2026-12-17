@@ -14,7 +14,7 @@ LIBS := $(TARGET)/lib/libmicrohttpd.a -L$(TARGET)/lib -lpthread \
 # The shared installer helper follows symlinks while clearing WebKit data;
 # use the hardened product-specific cleaner instead.
 COMMON_SRCS := $(filter-out $(INSTALLER_COMMON)/webkit_cleaner.c,$(INSTALLER_COMMON_SRCS))
-SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c $(COMMON_SRCS)
+SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c src/browser_close.c $(COMMON_SRCS)
 ELF := installer.elf
 
 # Active build profile (profiles/<name>.json or path to a JSON profile).
@@ -51,7 +51,6 @@ APP_PAGE := build/autoloader/index.html
 STAGE := frontend/dist
 REGISTRY := include/file_registry.h include/file_registry.c
 ICONS := assets/icon0.png
-INSTALLER_LOGO := frontend/installer-page/logo.svg
 
 # Optional cache-repair hardware test builds; use make clean all when changing.
 SIMULATE ?= 0
@@ -75,6 +74,7 @@ test:
 	$(PYTHON) tools/test_modular_build.py
 	$(PYTHON) tools/test_http_policy.py
 	$(PYTHON) tools/test_webkit_cleaner.py
+	$(PYTHON) tools/test_browser_close.py
 	node tools/test_installer.js
 	node tools/test_selection_flow.js
 
@@ -82,15 +82,9 @@ test:
 test-native:
 	$(PYTHON) $(LOADER)/tools/installer_common_test.py
 
-icons: $(ICONS) $(INSTALLER_LOGO)
+icons: $(ICONS)
 assets/icon0.png: $(PROFILE_ICON) $(PROFILE_HEADER) tools/gen_icons.py
 	$(PYTHON) tools/gen_icons.py
-
-$(INSTALLER_LOGO): $(PROFILE_ICON) $(PROFILE_HEADER)
-	@case "$(PROFILE_ICON)" in \
-	  *.svg) cp "$(PROFILE_ICON)" $@ ;; \
-	  *) cp assets/icon.svg $@ ;; \
-	esac
 
 payload-deps:
 	./tools/download_deps.sh
@@ -99,7 +93,7 @@ $(PAYLOAD_BIN): $(PROFILE_FILE) tools/download_deps.sh
 	./tools/download_deps.sh
 	@test -s $@
 
-$(PAYLOAD_LAUNCHER): $(PAYLOAD_BIN) $(PROFILE_HEADER) launcher/bootstrap.c tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
+$(PAYLOAD_LAUNCHER): $(PAYLOAD_BIN) $(PROFILE_HEADER) launcher/bootstrap.c launcher/close_browser.c src/browser_close.c include/browser_close.h tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
 	./tools/build_launcher.sh
 
 # Homescreen page: the profile's payload is embedded in the one-shot launcher,
@@ -113,10 +107,10 @@ page: $(PAYLOAD_LAUNCHER) $(PROFILE_HEADER)
 	    --elfldr-name $(PAYLOAD_LAUNCHER_NAME) \
 	    --elfldr-bin $(PAYLOAD_LAUNCHER)
 
-registry: version page $(INSTALLER_LOGO)
+registry: version page
 	rm -rf $(STAGE)
 	@mkdir -p $(STAGE)/app/$(BUILD_VERSION)
-	cp frontend/installer-page/index.html $(INSTALLER_LOGO) $(STAGE)/
+	cp frontend/installer-page/index.html $(STAGE)/
 	cp frontend/pointer/index.html $(STAGE)/app/index.html
 	cp -R build/autoloader/. $(STAGE)/app/$(BUILD_VERSION)/
 	$(PYTHON) tools/gen_file_registry.py $(STAGE) $(word 1,$(REGISTRY)) $(word 2,$(REGISTRY))
@@ -131,6 +125,6 @@ dev: page
 clean:
 	rm -rf $(STAGE) build/autoloader build/launcher
 	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(PROFILE_HEADER) \
-	      assets/param.json $(ICONS) $(INSTALLER_LOGO) $(PAYLOAD_LAUNCHER)
+	      assets/param.json $(ICONS) frontend/installer-page/logo.svg $(PAYLOAD_LAUNCHER)
 
 .PHONY: all profile version print-version test test-native icons payload-deps page registry dev clean

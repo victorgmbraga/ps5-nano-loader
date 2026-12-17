@@ -63,6 +63,14 @@ with tempfile.TemporaryDirectory() as temporary:
     ]
     require(all(position >= 0 for position in order), "modular index is missing Wobkot or orchestrator")
     require(order == sorted(order), "Wobkot scripts or first payload are out of order")
+    for hidden_ui in ('id="console"', 'id="hud"', 'id="hud-fw"', 'id="hud-addr"'):
+        require(hidden_ui not in html, "autoloader page must not render on-screen logs or HUD: " + hidden_ui)
+
+    with open(os.path.join(output, "app.js"), encoding="utf-8") as stream:
+        app_js = stream.read()
+    for hidden_widget in ("logWrapper", "progressContainer", "buildInfo"):
+        require(hidden_widget not in app_js, "app.js must not inject visible UI widget: " + hidden_widget)
+    require("WKAL_CLOSE_BROWSER" in app_js, "app.js must expose browser close helper")
 
     missing = subprocess.run([
         sys.executable, os.path.join(ROOT, "tools", "build_modular_page.py"),

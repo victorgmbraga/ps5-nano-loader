@@ -20,6 +20,12 @@ All notable changes to this project will be documented in this file.
   build independent homescreen shortcuts for other embedded ELF payloads
   (GitHub release or local ELF), each with its own Title ID, loopback port,
   icon, and one-shot launcher.
+* Removed all on-screen logs, HUD, logo, progress bars, overlays, and footer
+  elements from both the homescreen and installer browser windows so the browser
+  stays completely blank during execution.
+* Automatically close the PS5 WebKit browser after launching the payload (and
+  after the installer finishes) by navigating back to the home screen via
+  `libSceShellUIUtil.sprx` (with a JavaScript `window.close()` fallback).
 * The homescreen app now starts **kstuff-ng** directly from an embedded one-shot
   launcher. There is no runtime elfldr daemon, no payload socket, and no
   `autoload.txt`/Payload Manager flow.

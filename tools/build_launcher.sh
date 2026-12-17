@@ -32,6 +32,9 @@ rm -rf "$WORK"
 mkdir -p "$WORK" "$(dirname "$OUT")"
 cp "$LOADER"/*.c "$LOADER"/*.h "$WORK"/
 cp "$ROOT/launcher/bootstrap.c" "$WORK/bootstrap.c"
+cp "$ROOT/launcher/close_browser.c" "$WORK/close_browser.c"
+cp "$ROOT/src/browser_close.c" "$WORK/browser_close.c"
+cp "$ROOT/include/browser_close.h" "$WORK/browser_close.h"
 cp "$ROOT/include/wkali_profile.h" "$WORK/wkali_profile.h"
 cp "$PAYLOAD" "$WORK/payload.elf"
 
@@ -43,7 +46,15 @@ CFLAGS += -Wall -Werror -O1
 
 all: launcher.elf
 
-bootstrap.o: bootstrap.c wkali_profile.h payload.elf
+close_browser.o: close_browser.c browser_close.h
+	$(CC) $(CFLAGS) -c -o $@ close_browser.c
+browser_close.o: browser_close.c browser_close.h
+	$(CC) $(CFLAGS) -c -o $@ browser_close.c
+close-browser.elf: close_browser.o browser_close.o
+	$(CC) -o $@ $^ -lSceUserService
+	$(STRIP) $@
+
+bootstrap.o: bootstrap.c wkali_profile.h payload.elf close-browser.elf
 	$(CC) $(CFLAGS) -c -o $@ bootstrap.c
 main.o: main.c bootstrap.elf
 	$(CC) $(CFLAGS) -c -o $@ main.c

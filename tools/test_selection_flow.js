@@ -78,13 +78,22 @@ function testSelectExploit(options) {
     };
   }
 
-  // Flow A: Process is already root / jailbroken -> skips the exploit.
+  // Flow A: Process is already root / jailbroken -> skips the exploit and closes browser.
   {
     const api = makeMockApi({ jailbroken: true });
-    const run = await runner(api);
-    if (typeof run === 'function') await run(api);
-    assert.equal(api.executed.length, 0, 'Must not execute any payload if already jailbroken');
-    assert(api.logs.some(l => l.msg.includes('Process is already jailbroken')));
+    let closed = 0;
+    const oldWindow = globalThis.window;
+    globalThis.window = { WKAL_CLOSE_BROWSER: () => { closed++; } };
+    try {
+      const run = await runner(api);
+      if (typeof run === 'function') await run(api);
+      assert.equal(api.executed.length, 0, 'Must not execute any payload if already jailbroken');
+      assert(api.logs.some(l => l.msg.includes('Process is already jailbroken')));
+      assert.equal(closed, 1, 'Must request closing the browser when already jailbroken');
+    } finally {
+      if (oldWindow === undefined) delete globalThis.window;
+      else globalThis.window = oldWindow;
+    }
   }
 
   // Flow B: homescreen page -> one Relapse execution, no socket or autoload.
@@ -128,18 +137,23 @@ function testSelectExploit(options) {
     }
   }
 
-  // Custom profile page config updates log labels without changing dispatch flow.
+  // Custom profile page config updates log labels and triggers browser auto-close.
   {
     const api = makeMockApi();
     const originalFetch = globalThis.fetch;
     const oldWindow = globalThis.window;
+    let closed = 0;
     globalThis.fetch = async url => ({ ok: true, text: async () => '// code for ' + url });
-    globalThis.window = { WKAL_PAGE: { appName: 'FTP Server', payloadName: 'ftpsrv' } };
+    globalThis.window = {
+      WKAL_PAGE: { appName: 'FTP Server', payloadName: 'ftpsrv' },
+      WKAL_CLOSE_BROWSER: () => { closed++; },
+    };
     try {
       const run = await runner(api);
       if (typeof run === 'function') await run(api);
       assert(api.logs.some(l => l.msg.includes('FTP Server initialized')));
       assert(api.logs.some(l => l.msg.includes('ftpsrv launcher embedded')));
+      assert.equal(closed, 1, 'Must request closing the browser on completion');
     } finally {
       globalThis.fetch = originalFetch;
       if (oldWindow === undefined) delete globalThis.window;
@@ -147,18 +161,24 @@ function testSelectExploit(options) {
     }
   }
 
-  // A failed kernel exploit must not run anything else.
+  // A failed kernel exploit must not run anything else or close the browser.
   {
     const api = makeMockApi({ exploitFails: true });
     const originalFetch = globalThis.fetch;
+    const oldWindow = globalThis.window;
+    let closed = 0;
     globalThis.fetch = async url => ({ ok: true, text: async () => '// code for ' + url });
+    globalThis.window = { WKAL_CLOSE_BROWSER: () => { closed++; } };
     try {
       const run = await runner(api);
       if (typeof run === 'function') await assert.rejects(run(api), /failed; refusing/);
       assert.equal(api.executed.length, 1);
       assert.match(api.executed[0].code, /relapse\.js/);
+      assert.equal(closed, 0, 'Must not close browser if exploit failed');
     } finally {
       globalThis.fetch = originalFetch;
+      if (oldWindow === undefined) delete globalThis.window;
+      else globalThis.window = oldWindow;
     }
   }
 

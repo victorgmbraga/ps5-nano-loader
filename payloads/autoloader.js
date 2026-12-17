@@ -37,6 +37,17 @@ async function fetchText(primary, fallback) {
   throw new Error("Could not load " + primary);
 }
 
+function closeBrowser() {
+  if (typeof window === "undefined") return;
+  if (typeof window.WKAL_CLOSE_BROWSER === "function") {
+    try { window.WKAL_CLOSE_BROWSER(); } catch (_) {}
+    return;
+  }
+  try {
+    if (typeof window.close === "function") window.close();
+  } catch (_) {}
+}
+
 return async function (api) {
   const pageConfig = (typeof window !== "undefined" && window.WKAL_PAGE) || {};
   const appName = pageConfig.appName || "WebKit Autoloader";
@@ -47,6 +58,7 @@ return async function (api) {
   const jb = await isJailbroken(api);
   if (jb) {
     await api.log("[+] Process is already jailbroken (uid 0). Skipping kernel exploit.", "success");
+    closeBrowser();
     return;
   }
 
@@ -59,4 +71,5 @@ return async function (api) {
     throw new Error(choice.file + " failed; refusing to continue");
 
   await api.log(`[+] ${payloadName} launcher embedded; exploit handoff complete.`, "success");
+  closeBrowser();
 };

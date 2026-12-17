@@ -39,8 +39,10 @@
 #include "pt.h"
 
 INCASSET(payload_elf, "payload.elf");
+INCASSET(close_browser_elf, "close-browser.elf");
 
 static char* const argv[] = {WKAL_PAYLOAD_PROCESS_NAME, 0};
+static char* const close_argv[] = {"wkal-close.elf", 0};
 
 /**
  * Runs inside SceRedisServer. Spawns the embedded payload ELF in a fresh
@@ -87,6 +89,11 @@ int main(void) {
   } else {
     signal(SIGCHLD, SIG_IGN);
     ret = elfldr_spawn(-1, argv, payload_elf, payload_elf_size);
+  }
+
+  if(ret >= 0 && elfldr_sanity_check(close_browser_elf, close_browser_elf_size) == 0) {
+    signal(SIGCHLD, SIG_IGN);
+    (void)elfldr_spawn(-1, close_argv, close_browser_elf, close_browser_elf_size);
   }
 
   // restore my privileges

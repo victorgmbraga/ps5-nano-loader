@@ -176,7 +176,6 @@ def main():
         stage_dir = os.path.join(tmp, "dist")
         os.makedirs(os.path.join(stage_dir, "app", "0.9.1-test"))
         shutil.copy2(os.path.join(ROOT, "frontend", "installer-page", "index.html"), os.path.join(stage_dir, "index.html"))
-        shutil.copy2(os.path.join(ROOT, "assets", "icon.svg"), os.path.join(stage_dir, "logo.svg"))
         shutil.copy2(os.path.join(ROOT, "frontend", "pointer", "index.html"), os.path.join(stage_dir, "app", "index.html"))
         shutil.copytree(page_dir, os.path.join(stage_dir, "app", "0.9.1-test"), dirs_exist_ok=True)
 

@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include "wkali.h"
+#include "browser_close.h"
 #include "http_server.h"
 #include "ps5_launcher.h"
 
@@ -190,6 +191,10 @@ int main(void) {
     }
     /* Give the final action response time to reach the browser. */
     usleep(500000);
+
+    if (atomic_load(&install_completed)) {
+        (void)wkal_close_browser();
+    }
 
     if (daemon)
         MHD_stop_daemon(daemon);

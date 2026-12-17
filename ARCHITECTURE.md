@@ -34,8 +34,11 @@ The homescreen page runs `payloads/autoloader.js` as its selection orchestrator:
    loads the ELF configured as `ELFLDR_ELF` and runs its entry in a fresh process.
 5. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its bootstrap embeds the
    active profile's ELF payload (default: kstuff-ng) and calls `elfldr_spawn()`
-   to start it as a separate process, then returns. There is no listener and the
-   orchestrator stops after the exploit.
+   to start it as a separate process, then spawns a disposable
+   `close-browser.elf` helper that returns the PS5 to the home screen via
+   `libSceShellUIUtil.sprx` (`pshomeui:navigateToHome?bootCondition=psButton`)
+   so the OS closes `SceNKWebProcess` cleanly without an error dialog. There is
+   no listener and the orchestrator stops after the exploit.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
 when a process matching `payload.process_name` (e.g. `kstuff.elf`) already
@@ -84,11 +87,11 @@ submodule:
 - `make clean`: remove generated pages, registry and unversioned artifacts; retain
   verified downloads in `build/deps/` for offline rebuilds.
 
-`frontend/autoloader/style.css` and `app.js` provide the log panel, progress bar,
-and status footer on the autoloader page. The script moves the existing console into the panel and observes
-its log lines for progress; it never wraps the exploit or replaces its APIs.
-Completion waits for the queue summary; failures stay visible in the log. The page template supplies the footer's version and build time. No external web
-resources are required after the AppCache installation completes.
+`frontend/autoloader/style.css` and `app.js` keep the homescreen browser
+window silent and blank (no on-screen console, HUD, progress bar, or footer)
+and expose a `window.close()` fallback invoked when `autoloader.js` completes.
+No external web resources are required after the AppCache installation
+completes.
 
 Build profiles live in `profiles/<id>.json` and are resolved by
 `tools/profile_config.py` (selected via `PROFILE`, default `kstuff-ng`). Each
@@ -125,21 +128,19 @@ The installer serves on `127.0.0.1:<port>` only (default `18182` for the
 `kstuff-ng` profile; distinct from upstream's `18181`). Action routes (`/install`,
 `/exit`, and `/clear-webkit-data`) require a `POST` with
 `X-WKALI-Request: 1`; CORS is limited to the loopback installer origin. On all supported firmwares (3.00–13.60), caching
-begins immediately without manual selection prompts. The page displays AppCache
-download progress and calls `/install` once caching completes
-(`cached`, `noupdate`, or `updateready`). The homescreen page (`index.html`)
-is cached. The installer validates the version marker before creating the homescreen
-shortcut. Cache errors leave the installer running and offer a user-confirmed
-WebKit-data clear; the native installer then reopens the browser to retry.
+begins immediately in a blank browser window without manual selection prompts or
+on-screen UI. Once caching completes (`cached`, `noupdate`, or `updateready`),
+the page validates the version marker, calls `/install` to create the
+homescreen shortcut, and closes the browser automatically (`window.close()` plus
+the native `wkal_close_browser()` call in `src/main.c`).
 
 The cache layout is:
 
 ```text
-/index.html                  installer/cache entry
-/logo.svg                    installer logo asset
+/index.html                  installer/cache entry (silent)
 /cache.appcache              generated manifest
-/app/index.html              stable homescreen pointer
-/app/<version>/index.html    homescreen page (orchestrator + launcher)
+/app/index.html              stable homescreen pointer (silent)
+/app/<version>/index.html    homescreen page (orchestrator + launcher, silent)
 /app/<version>/__complete__  version marker, last in CACHE
 ```
 
@@ -160,19 +161,20 @@ and updates with two app configurations, embedded resources, service errors,
 notifications, browser launch, foreground-user cleanup, long-log truncation and
 raw DEFLATE. Native ELF compilation still uses the PS5 SDK.
 
-`make test` runs six offline suites. `tools/test_profiles.py` validates every
+`make test` runs seven offline suites. `tools/test_profiles.py` validates every
 profile in `profiles/*.json` (checking schema, pinned SHA-256, and zero
 collisions with upstream `WKAL00001`/`18181` or between profiles) and exercises
 custom profile header, `param.json`, local payload, page, and registry
 generation. `tools/test_modular_build.py` verifies a clean Wobkot/Relapse
-staging tree with no Poops or Lua runtime.
+staging tree with no Poops or Lua runtime and no on-screen logs/HUD.
 `tools/test_http_policy.py` checks the loopback server's origin allow-list
-(including per-profile port isolation) and POST-only action gate, and
+(including per-profile port isolation) and POST-only action gate,
 `tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
-symlinks or truncate long paths.
-`tools/test_installer.js` checks the installer's cache events, the marker gate,
-automatic caching across supported firmwares, rejection outside the supported
-range, error handling, repair confirmation and pointer redirection.
+symlinks or truncate long paths, and `tools/test_browser_close.py` verifies the
+`SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow.
+`tools/test_installer.js` checks the silent installer page, cache events, marker
+gate, automatic caching across supported firmwares, rejection outside the
+supported range, error handling, browser auto-close, and pointer redirection.
 `tools/test_selection_flow.js` checks the homescreen flow with mocked APIs
 and checks that the server gates the manifest per request. `SIMULATE=1|2` builds and
 `tools/build_cache_corruption_test_elfs.sh` cover failed-cache repair.

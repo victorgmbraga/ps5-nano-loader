@@ -1,8 +1,10 @@
-// Exercise cache completion, failures, repair and the pointer without a PS5.
+// Exercise cache completion, failures, unsupported firmwares, auto-close, and
+// the pointer without a PS5.
 //
-// The installer automatically caches the Wobkot page on supported firmwares.
-// When the cache completes, the homescreen shortcut is installed and the pointer
-// routes to the single modular page.
+// Both the installer page and the pointer stay visually blank (no visible logs
+// or UI elements). When the cache completes, the homescreen shortcut is
+// installed and the browser is closed; on subsequent launches the pointer
+// routes directly to the modular page.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -18,21 +20,12 @@ function setup(file, options = {}) {
     .replaceAll('[[VERSION_PLACEHOLDER]]', 'test-version')
     .replaceAll('[[APP_NAME_PLACEHOLDER]]', appName)
     .replaceAll('[[APP_NAME_JSON]]', JSON.stringify(appName));
-  const nodes = Object.fromEntries(['status', 'repair', 'progress', 'percent', 'detail', 'progressBar',
-    'cacheCorruptOverlay', 'cancelRepair', 'repairMessage']
-    .map(key => [key, { hidden: true, className: '', textContent: '', style: {}, focus() {},
-      setAttribute(key, value) { this[key] = String(value); },
-      removeAttribute(key) { delete this[key]; } }]));
-  // Seed the text the markup starts with, so a handler that writes nothing is
-  // distinguishable from one that writes the expected message.
-  nodes.status.textContent = 'Caching content...';
-  nodes.progress.hidden = false;
-  nodes.percent.hidden = false;
-  nodes.progress['aria-valuenow'] = '0';
+  const nodes = { status: { hidden: true, textContent: '' } };
   const requests = [];
   const requestOptions = [];
   const listeners = {};
   let swaps = 0;
+  let closed = 0;
   let target;
   const sandbox = {
     URLSearchParams,
@@ -44,8 +37,8 @@ function setup(file, options = {}) {
     location: {
       search: options.search || '', pathname: '/', replace: path => { target = path; },
     },
-    confirm: () => !!options.confirm,
     setTimeout: () => {},
+    close: () => { closed++; },
     fetch: async (path, init) => {
       requests.push(path);
       requestOptions.push(init || {});
@@ -73,7 +66,7 @@ function setup(file, options = {}) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
-  return { nodes, requests, requestOptions, listeners, swaps: () => swaps, target: () => target };
+  return { nodes, requests, requestOptions, listeners, swaps: () => swaps, closed: () => closed, target: () => target };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -91,7 +84,13 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   { fw: '11.00', ...options });
 
 (async () => {
-  // Cache completion is enough to install automatically.
+  // Installer page must render no visible UI elements.
+  const installerHtml = fs.readFileSync('frontend/installer-page/index.html', 'utf8');
+  for (const forbidden of ['<main', '<h1', '<footer', 'logo.svg', 'progressBar', 'cacheCorruptOverlay']) {
+    assert(!installerHtml.includes(forbidden), 'installer page must not contain visible UI: ' + forbidden);
+  }
+
+  // Cache completion is enough to install automatically and request closing the browser.
   for (const event of ['cached', 'noupdate', 'updateready']) {
     for (const status of [4, 5]) {
       const test = runInstaller({ status });
@@ -103,12 +102,11 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
       assertAction(test, '/install');
       assert.equal(test.swaps(), event === 'updateready' && status === 4 ? 1 : 0,
         event + ' at status ' + status + ': unexpected number of swaps');
-      assert.match(test.nodes.status.textContent, /Installed/);
-      assert.match(test.nodes.detail.textContent, /open kstuff-ng from the homescreen/);
-      assert.equal(test.nodes.status.className, 'success');
-      assert.equal(test.nodes.progress.className, 'success');
+      assert.equal(test.closed(), 1, 'installer should request closing the browser after install');
+      // Late cache events must be ignored after completion.
       test.listeners.cached();
-      assert.equal(test.nodes.progress.className, 'success', 'late cache events must preserve success');
+      await flush();
+      assert.equal(test.requests.length, 2, 'late cache events must not re-trigger /install');
     }
   }
 
@@ -116,106 +114,54 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   for (const fw of FW) {
     const bare = runInstaller({ fw });
     assert.equal(typeof bare.listeners.cached, 'function', fw + ' must start caching');
-    assert.equal(bare.nodes.progress.hidden, false, fw + ' must show progress');
     assert.deepEqual(bare.requests, [], fw + ' must wait for the cache to complete');
   }
 
   // Unsupported firmware exits before starting the cache, including desktop preview.
   for (const options of [{ fw: '2.50' }, { fw: '14.00' }, { fw: null, search: '?fw=2.50' }]) {
     const unsupported = runInstaller(options);
-    assert.match(unsupported.nodes.status.textContent, /Unsupported/);
     assert.deepEqual(Object.keys(unsupported.listeners), []);
     assertAction(unsupported, '/exit');
+    assert.equal(unsupported.closed(), 1, 'unsupported firmware should request closing the browser');
   }
 
-  // Progress reaches 100% only once the cache is complete.
-  const meter = runInstaller();
-  meter.listeners.progress({ loaded: 1, total: 4 });
-  assert.equal(meter.nodes.progress['aria-valuenow'], '25');
-  assert.equal(meter.nodes.progressBar.style.transform, 'scaleX(0.25)');
-  assert.equal(meter.nodes.percent.textContent, '25%');
-  meter.listeners.progress({ loaded: 4, total: 4 });
-  assert.equal(meter.nodes.progress['aria-valuenow'], '99', '100% requires completed cache');
-  meter.listeners.progress({ loaded: 1, total: 0 });
-  assert.equal(meter.nodes.progress['aria-valuenow'], undefined);
-  assert.equal(meter.nodes.progress.className, 'indeterminate');
-  meter.listeners.cached();
-  await flush();
-  assert.equal(meter.nodes.progress['aria-valuenow'], '100');
-  assert.equal(meter.nodes.progressBar.style.transform, 'scaleX(1)');
-  assert.equal(meter.nodes.progress.className, 'success');
-  assert.equal(meter.nodes.percent.textContent, '100%');
-
-  // A bad marker or failed installation offers repair.
-  for (const options of [{ incomplete: true }, { requestFails: true }]) {
-    const test = runInstaller(options);
-    test.listeners.downloading();
+  // A bad marker must not call /install or close the browser.
+  {
+    const test = runInstaller({ incomplete: true });
     test.listeners.cached();
     await flush();
-    assert.equal(test.nodes.repair.hidden, false);
-    if (options.incomplete) {
-      assert(!test.requests.includes('/install'));
-    } else {
-      assertAction(test, '/install');
-    }
+    assert(!test.requests.includes('/install'), 'incomplete cache must not trigger /install');
+    assert.equal(test.closed(), 0, 'incomplete cache must not close the browser');
   }
 
-  // An error during a download is corruption; one during the check is not, and
-  // neither may be silent.
-  const during = runInstaller();
-  during.listeners.downloading();
-  during.listeners.error();
-  assert.equal(during.nodes.repair.hidden, false, 'a download failure must offer repair');
-  assert.equal(during.nodes.cacheCorruptOverlay.hidden, false);
-  assert.equal(during.nodes.status.className, 'error');
-  during.nodes.cancelRepair.onclick();
-  assert.equal(during.nodes.cacheCorruptOverlay.hidden, true);
-  assert.deepEqual(during.requests, [], 'dismissing repair must not clear browser data');
+  // A failed /install request must not close the browser.
+  {
+    const test = runInstaller({ requestFails: true });
+    test.listeners.cached();
+    await flush();
+    assertAction(test, '/install');
+    assert.equal(test.closed(), 0, 'failed /install must not close the browser');
+  }
 
+  // Cache error or obsolete event blocks subsequent /install attempts.
   for (const event of ['error', 'obsolete']) {
-    for (const phase of ['before', 'after']) {
-      const quiet = runInstaller();
-      if (phase === 'after') {
-        quiet.listeners.downloading();
-        quiet.listeners.cached();
-        await flush();
-        assert.match(quiet.nodes.status.textContent, /Installed/);
-      }
-      quiet.listeners[event]();
-      await flush();
-      assert.equal(quiet.nodes.repair.hidden, true,
-        event + ' ' + phase + ' download must not offer WebKit-data repair');
-      assert.equal(quiet.nodes.cacheCorruptOverlay.hidden, true);
-      const expected = phase === 'after' ? /Installed/
-        : event === 'obsolete' ? /superseded/
-        : /could not be checked/;
-      assert.match(quiet.nodes.status.textContent, expected,
-        event + ' ' + phase + ' left the status as: ' + quiet.nodes.status.textContent);
-    }
+    const test = runInstaller();
+    test.listeners[event]();
+    test.listeners.cached();
+    await flush();
+    assert.deepEqual(test.requests, [], event + ' must block /install');
+    assert.equal(test.closed(), 0, event + ' must not close the browser');
   }
 
-  // Repair is offered but does nothing until confirmed.
-  const silent = runInstaller();
-  silent.listeners.error();
-  silent.nodes.repair.onclick();
-  await flush();
-  assert.equal(silent.requests.length, 0, 'Repair requires confirmation');
-
-  const repair = runInstaller({ confirm: true });
-  repair.listeners.downloading();
-  repair.listeners.error();
-  repair.nodes.repair.onclick();
-  await flush();
-  assert.deepEqual(repair.requests, ['/clear-webkit-data']);
-  assertAction(repair, '/clear-webkit-data');
-  assert.match(repair.nodes.status.textContent, /cleared/);
-
-  // Without AppCache the page displays an error and makes no requests.
+  // Without AppCache the page makes no requests.
   const absent = runInstaller({ noCache: true });
   assert.equal(absent.requests.length, 0);
-  assert.match(absent.nodes.status.textContent, /does not support/);
+  assert.equal(absent.closed(), 0);
 
-  // The pointer redirects on a complete cache, both online and offline.
+  // The pointer renders no visible loading text and redirects on a complete cache.
+  const pointerHtml = fs.readFileSync('frontend/pointer/index.html', 'utf8');
+  assert(!pointerHtml.includes('Loading...'), 'pointer page must not display Loading... text');
+  assert(pointerHtml.includes('<p id="status" hidden></p>'), 'pointer status element must stay hidden');
   for (const options of [{}, { onLine: false }, { incomplete: true }]) {
     const pointer = setup('frontend/pointer/index.html', { fw: '11.00', ...options });
     await flush();
@@ -235,5 +181,5 @@ const runInstaller = options => setup('frontend/installer-page/index.html',
   await flush();
   assert.equal(pDesk.target(), '/app/test-version/index.html?fw=11.00', '?fw=11.00 desktop preserves fw parameter');
 
-  console.log('Installer checks passed: cache events, marker, automatic caching, errors, repair and pointer.');
+  console.log('Installer checks passed: silent UI, cache events, marker, automatic caching, errors, close and pointer.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
