@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Dependencies
+* Updated [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader) to v0.3.2
+  - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
+* Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
+
 ### Changed
 * The homescreen app now starts **kstuff-ng** directly from an embedded one-shot
   launcher. There is no runtime elfldr daemon, no payload socket, and no
