@@ -34,13 +34,17 @@ The homescreen page runs `frontend/autoloader/app.js` directly:
 3. Otherwise it calls `await window.wobkot.runRelapse()` directly.
    The exploit's kexp stage loads the ELF configured as `ELFLDR_ELF` and runs
    its entry in a fresh process.
-4. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its bootstrap embeds the
-   active profile's ELF payload (default: kstuff-ng) and calls `elfldr_spawn()`
-   to start it as a separate process, then spawns a disposable
-   `close-browser.elf` helper that returns the PS5 to the home screen via
-   `libSceShellUIUtil.sprx` (`pshomeui:navigateToHome?bootCondition=psButton`)
-   so the OS closes `SceNKWebProcess` cleanly without an error dialog. There is
-   no listener and `app.js` triggers a `window.close()` fallback when done.
+4. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its `bootstrap.elf` runs
+   briefly inside `SceRedisServer`, spawns a disposable `runner.elf` process
+   (`wkal-runner.elf`), and restores `SceRedisServer` privileges immediately.
+   `runner.elf` closes the WebKit browser first via `libSceShellUIUtil.sprx`
+   (`pshomeui:navigateToHome?bootCondition=psButton`), applies the
+   signature-based `SceShellCore` service-ID whitespace guard in RAM, waits
+   briefly for WebKit/kernel memory pressure to settle, and then calls
+   `elfldr_spawn()` to start the active profile's embedded ELF payload
+   (default: `kstuff-ng`, with a single automatic retry if `kstuff.elf` exits
+   early during initial allocation). There is no listener and `app.js` triggers
+   a `window.close()` fallback when done.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
 when a process matching `payload.process_name` (e.g. `kstuff.elf`) already

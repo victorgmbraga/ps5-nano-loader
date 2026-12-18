@@ -1,5 +1,5 @@
 /*
- * One-shot embedded payload launcher.
+ * Minimal SceRedisServer bootstrapper.
  *
  * Copyright (C) 2024 John Törnblom
  * Copyright (C) 2026 itsPLK
@@ -15,38 +15,18 @@
 
 #include <ps5/kernel.h>
 
-#if defined(__has_include)
-#  if __has_include("wkali_profile.h")
-#    include "wkali_profile.h"
-#  endif
-#endif
-
-#ifndef WKAL_PAYLOAD_NAME
-#define WKAL_PAYLOAD_NAME "kstuff-ng"
-#endif
-
-#ifndef WKAL_PAYLOAD_PROCESS_NAME
-#define WKAL_PAYLOAD_PROCESS_NAME "kstuff.elf"
-#endif
-
-#ifndef WKAL_PAYLOAD_DEDUP
-#define WKAL_PAYLOAD_DEDUP 1
-#endif
-
 #include "asset.h"
 #include "elfldr.h"
 #include "log.h"
-#include "pt.h"
 
-INCASSET(payload_elf, "payload.elf");
-INCASSET(close_browser_elf, "close-browser.elf");
+INCASSET(runner_elf, "runner.elf");
 
-static char* const argv[] = {WKAL_PAYLOAD_PROCESS_NAME, 0};
-static char* const close_argv[] = {"wkal-close.elf", 0};
+static char* const runner_argv[] = {"wkal-runner.elf", 0};
 
 /**
- * Runs inside SceRedisServer. Spawns the embedded payload ELF in a fresh
- * process and returns, so kexp/Wobkot can finish normally. No listener.
+ * Runs briefly inside SceRedisServer: spawns the disposable runner.elf child
+ * process and immediately restores SceRedisServer's privileges so Redis never
+ * blocks on browser teardown, SceShellCore scanning, or payload startup.
  **/
 int main(void) {
   pid_t mypid = getpid();
@@ -55,10 +35,8 @@ int main(void) {
   intptr_t vnode;
   int ret;
 
-  LOG_PUTS("Launching " WKAL_PAYLOAD_NAME "...");
-
-  if(elfldr_sanity_check(payload_elf, payload_elf_size)) {
-    LOG_PUTS(WKAL_PAYLOAD_PROCESS_NAME " is corrupted");
+  if(elfldr_sanity_check(runner_elf, runner_elf_size)) {
+    LOG_PUTS("runner.elf is corrupted");
     return -1;
   }
 
@@ -79,21 +57,12 @@ int main(void) {
   if(elfldr_raise_privileges(mypid)) {
     LOG_PUTS("Unable to raise privileges");
     ret = -1;
-#if WKAL_PAYLOAD_DEDUP
-  } else if(elfldr_find_pid(WKAL_PAYLOAD_PROCESS_NAME) > 0) {
-    // Check after raising privileges so KERN_PROC_ALL can see unjailed
-    // processes outside SceRedisServer's jail.
-    LOG_PUTS(WKAL_PAYLOAD_NAME " is already running");
+  } else if(elfldr_find_pid("wkal-runner.elf") > 0) {
+    LOG_PUTS("wkal-runner.elf is already running");
     ret = 0;
-#endif
   } else {
     signal(SIGCHLD, SIG_IGN);
-    ret = elfldr_spawn(-1, argv, payload_elf, payload_elf_size);
-  }
-
-  if(ret >= 0 && elfldr_sanity_check(close_browser_elf, close_browser_elf_size) == 0) {
-    signal(SIGCHLD, SIG_IGN);
-    (void)elfldr_spawn(-1, close_argv, close_browser_elf, close_browser_elf_size);
+    ret = elfldr_spawn(-1, runner_argv, runner_elf, runner_elf_size);
   }
 
   // restore my privileges

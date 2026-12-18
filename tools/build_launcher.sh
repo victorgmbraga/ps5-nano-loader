@@ -32,7 +32,9 @@ rm -rf "$WORK"
 mkdir -p "$WORK" "$(dirname "$OUT")"
 cp "$LOADER"/*.c "$LOADER"/*.h "$WORK"/
 cp "$ROOT/launcher/bootstrap.c" "$WORK/bootstrap.c"
-cp "$ROOT/launcher/close_browser.c" "$WORK/close_browser.c"
+cp "$ROOT/launcher/runner.c" "$WORK/runner.c"
+cp "$ROOT/launcher/shellcore_guard.c" "$WORK/shellcore_guard.c"
+cp "$ROOT/include/shellcore_guard.h" "$WORK/shellcore_guard.h"
 cp "$ROOT/src/browser_close.c" "$WORK/browser_close.c"
 cp "$ROOT/include/browser_close.h" "$WORK/browser_close.h"
 cp "$ROOT/include/wkali_profile.h" "$WORK/wkali_profile.h"
@@ -46,15 +48,13 @@ CFLAGS += -Wall -Werror -O1
 
 all: launcher.elf
 
-close_browser.o: close_browser.c browser_close.h
-	$(CC) $(CFLAGS) -c -o $@ close_browser.c
 browser_close.o: browser_close.c browser_close.h
 	$(CC) $(CFLAGS) -c -o $@ browser_close.c
-close-browser.elf: close_browser.o browser_close.o
-	$(CC) -o $@ $^ -lSceUserService
-	$(STRIP) $@
-
-bootstrap.o: bootstrap.c wkali_profile.h payload.elf close-browser.elf
+shellcore_guard.o: shellcore_guard.c shellcore_guard.h
+	$(CC) $(CFLAGS) -c -o $@ shellcore_guard.c
+runner.o: runner.c wkali_profile.h browser_close.h shellcore_guard.h payload.elf
+	$(CC) $(CFLAGS) -c -o $@ runner.c
+bootstrap.o: bootstrap.c runner.elf
 	$(CC) $(CFLAGS) -c -o $@ bootstrap.c
 main.o: main.c bootstrap.elf
 	$(CC) $(CFLAGS) -c -o $@ main.c
@@ -64,6 +64,10 @@ pt.o: pt.c
 	$(CC) $(CFLAGS) -c -o $@ pt.c
 notify.o: notify.c
 	$(CC) $(CFLAGS) -c -o $@ notify.c
+
+runner.elf: runner.o browser_close.o shellcore_guard.o elfldr.o pt.o notify.o
+	$(CC) -o $@ $^ -lSceUserService
+	$(STRIP) $@
 
 bootstrap.elf: bootstrap.o elfldr.o pt.o notify.o
 	$(CC) -o $@ $^
