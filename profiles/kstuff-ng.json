@@ -5,7 +5,7 @@
   "port": 18182,
   "thread_name": "wkks.elf",
   "elf_prefix": "webkit-autoloader-kstuff-ng",
-  "icon": "assets/icon.svg",
+  "icon": "assets/kstuff-ng-icon.png",
   "payload": {
     "name": "kstuff-ng",
     "process_name": "kstuff.elf",

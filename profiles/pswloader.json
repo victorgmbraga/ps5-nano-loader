@@ -5,14 +5,14 @@
   "port": 18183,
   "thread_name": "wkpw.elf",
   "elf_prefix": "webkit-autoloader-pswloader",
-  "icon": "assets/icon.svg",
+  "icon": "assets/pswloader-icon.png",
   "payload": {
     "name": "PSWloader",
     "process_name": "PSWloader.elf",
     "repo": "mr-Native/PSWloader",
-    "tag": "v1.4-PRE1.3",
+    "tag": "v1.4-PRE1.4",
     "asset": "PSWloader.elf",
-    "sha256": "be1a837d2e4dd84a5a9e3b48356a824229a07b8ad5cd1a3efd19337f803402b1",
+    "sha256": "b4df9311ebc56fe0e8c93c59630446b128b0553f1decd9590bb6295a573f09f8",
     "deduplicate": true
   }
 }
