@@ -1,0 +1,18 @@
+{
+  "id": "ps5-linux",
+  "app_name": "PS5 Linux",
+  "title_id": "WKLN00001",
+  "port": 18184,
+  "thread_name": "wkln.elf",
+  "elf_prefix": "webkit-autoloader-ps5-linux",
+  "icon": "assets/ps5-linux-icon.png",
+  "payload": {
+    "name": "PS5 Linux",
+    "process_name": "ps5-linux.elf",
+    "repo": "soniciso1/ps5-linux",
+    "tag": "v2026.12.03-all8-13-pro",
+    "asset": "ps5-linux-loader-all8-13-pro-20261203.elf",
+    "sha256": "0557cd9bef5492891ea5b17229e59164cb60456b1e12aeecad498185e0fe7674",
+    "deduplicate": true
+  }
+}

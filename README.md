@@ -96,7 +96,9 @@ a local preview. See [ARCHITECTURE.md](ARCHITECTURE.md).
 | Profile (`PROFILE=`) | App name | Title ID | AppCache port | Payload |
 |---|---|---|---|---|
 | `kstuff-ng` *(default)* | `kstuff-ng` | `WKKS00001` | `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.3` |
+| `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.4` |
+| `ps5-linux` | `PS5 Linux` | `WKLN00001` | `18184` | [soniciso1/ps5-linux](https://github.com/soniciso1/ps5-linux) `v2026.12.03-all8-13-pro` |
+| `elfldr` | `ELF Loader` | `WKEL00001` | `18185` | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) `v0.28` (`0.0.0.0:9021`) |
 
 ### Creating additional payload shortcuts (profiles)
 
@@ -107,7 +109,7 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
   "id": "ftpsrv",
   "app_name": "FTP Server",
   "title_id": "WKFT00001",
-  "port": 18184,
+  "port": 18186,
   "thread_name": "wkft.elf",
   "icon": "assets/icon.svg",
   "payload": {

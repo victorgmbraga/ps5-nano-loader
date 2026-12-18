@@ -37,6 +37,8 @@ def main():
     checked_in_ids = {p["id"] for p in checked_in}
     require("kstuff-ng" in checked_in_ids, "default kstuff-ng profile missing")
     require("pswloader" in checked_in_ids, "pswloader profile missing")
+    require("ps5-linux" in checked_in_ids, "ps5-linux profile missing")
+    require("elfldr" in checked_in_ids, "elfldr profile missing")
 
     default = profile_config.load_profile("kstuff-ng", env={})
     require(default["app_name"] == "kstuff-ng", f"unexpected app_name: {default['app_name']}")
@@ -55,6 +57,25 @@ def main():
     require(psw["elf_prefix"] == "webkit-autoloader-pswloader", f"unexpected elf_prefix: {psw['elf_prefix']}")
     require(psw["payload"]["repo"] == "mr-Native/PSWloader", "unexpected pswloader repo")
     require(psw["payload"]["asset"] == "PSWloader.elf", "unexpected pswloader asset")
+
+    linux = profile_config.load_profile("ps5-linux", env={})
+    require(linux["app_name"] == "PS5 Linux", f"unexpected app_name: {linux['app_name']}")
+    require(linux["title_id"] == "WKLN00001", f"unexpected title_id: {linux['title_id']}")
+    require(linux["port"] == 18184, f"unexpected port: {linux['port']}")
+    require(linux["thread_name"] == "wkln.elf", f"unexpected thread_name: {linux['thread_name']}")
+    require(linux["elf_prefix"] == "webkit-autoloader-ps5-linux", f"unexpected elf_prefix: {linux['elf_prefix']}")
+    require(linux["payload"]["repo"] == "soniciso1/ps5-linux", "unexpected ps5-linux repo")
+    require(linux["payload"]["asset"] == "ps5-linux-loader-all8-13-pro-20261203.elf", "unexpected ps5-linux asset")
+
+    elfldr = profile_config.load_profile("elfldr", env={})
+    require(elfldr["app_name"] == "ELF Loader", f"unexpected app_name: {elfldr['app_name']}")
+    require(elfldr["title_id"] == "WKEL00001", f"unexpected title_id: {elfldr['title_id']}")
+    require(elfldr["port"] == 18185, f"unexpected port: {elfldr['port']}")
+    require(elfldr["thread_name"] == "wkel.elf", f"unexpected thread_name: {elfldr['thread_name']}")
+    require(elfldr["elf_prefix"] == "webkit-autoloader-elfldr", f"unexpected elf_prefix: {elfldr['elf_prefix']}")
+    require(elfldr["payload"]["repo"] == "ps5-payload-dev/elfldr", "unexpected elfldr repo")
+    require(elfldr["payload"]["asset"] == "elfldr-ps5.elf", "unexpected elfldr asset")
+    require(elfldr["payload"]["deduplicate"] is False, "elfldr should allow socksrv self-replacement")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
     overridden = profile_config.load_profile("kstuff-ng", env={"KSTUFF_TAG": "v9.99"})
