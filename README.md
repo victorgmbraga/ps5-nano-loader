@@ -96,7 +96,7 @@ a local preview. See [ARCHITECTURE.md](ARCHITECTURE.md).
 | Profile (`PROFILE=`) | App name | Title ID | AppCache port | Payload |
 |---|---|---|---|---|
 | `kstuff-ng` *(default)* | `kstuff-ng` | `WKKS00001` | `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.4` |
+| `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.5` |
 | `ps5-linux` | `PS5 Linux` | `WKLN00001` | `18184` | [soniciso1/ps5-linux](https://github.com/soniciso1/ps5-linux) `v2026.12.03-all8-13-pro` |
 | `elfldr` | `ELF Loader` | `WKEL00001` | `18185` | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) `v0.28` (`0.0.0.0:9021`) |
 
