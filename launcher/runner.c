@@ -32,8 +32,16 @@
 #define WKAL_PAYLOAD_PROCESS_NAME "kstuff.elf"
 #endif
 
+#ifndef WKAL_TITLE_ID
+#define WKAL_TITLE_ID "WKKS00001"
+#endif
+
 #ifndef WKAL_PAYLOAD_DEDUP
 #define WKAL_PAYLOAD_DEDUP 1
+#endif
+
+#ifndef WKAL_HIDE_AFTER_LAUNCH
+#define WKAL_HIDE_AFTER_LAUNCH 0
 #endif
 
 #include "asset.h"
@@ -41,6 +49,9 @@
 #include "elfldr.h"
 #include "log.h"
 #include "shellcore_guard.h"
+#if WKAL_HIDE_AFTER_LAUNCH
+#include "shellui_hide.h"
+#endif
 
 INCASSET(payload_elf, "payload.elf");
 
@@ -94,6 +105,9 @@ int main(void) {
 #if WKAL_PAYLOAD_DEDUP
   if (elfldr_find_pid(WKAL_PAYLOAD_PROCESS_NAME) > 0) {
     LOG_PUTS(WKAL_PAYLOAD_NAME " is already running");
+#if WKAL_HIDE_AFTER_LAUNCH
+    (void)wkal_shellui_hide_apply(WKAL_TITLE_ID);
+#endif
     return 0;
   }
 #endif
@@ -108,6 +122,7 @@ int main(void) {
     return 1;
   }
 
+  int payload_ok = 1;
 #if WKAL_PAYLOAD_DEDUP
   /* kstuff-ng stays resident on success; if its M_NOWAIT kmalloc at
    * core_main.c:125 fails under transient memory pressure, it exits within
@@ -119,12 +134,29 @@ int main(void) {
       LOG_PUTS("kstuff-ng exited early; retrying once after settle...");
       usleep(2000000);
       signal(SIGCHLD, SIG_IGN);
-      if (elfldr_spawn(-1, payload_argv, payload_elf, payload_elf_size) < 0) {
+      child = elfldr_spawn(-1, payload_argv, payload_elf, payload_elf_size);
+      if (child < 0) {
         LOG_PUTS("runner: retry spawn failed for " WKAL_PAYLOAD_NAME);
         return 1;
       }
+      usleep(1500000);
+      if (kill(child, 0) != 0 && errno == ESRCH &&
+          elfldr_find_pid(WKAL_PAYLOAD_PROCESS_NAME) <= 0) {
+        LOG_PUTS("kstuff-ng exited early again after retry");
+        payload_ok = 0;
+      }
     }
   }
+#endif
+
+#if WKAL_HIDE_AFTER_LAUNCH
+  /* Hide the shortcut strictly in SceShellUI RAM only after the payload is
+   * confirmed up, so a failed launch leaves the tile visible for retry. */
+  if (payload_ok) {
+    (void)wkal_shellui_hide_apply(WKAL_TITLE_ID);
+  }
+#else
+  (void)payload_ok;
 #endif
 
   return 0;

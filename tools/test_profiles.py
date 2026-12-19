@@ -50,8 +50,10 @@ def main():
     require(default["elf_prefix"] == "webkit-autoloader-kstuff-ng", f"unexpected elf_prefix: {default['elf_prefix']}")
     require(default["payload"]["process_name"] == "kstuff.elf", "unexpected payload process_name")
     require(default["payload"]["deduplicate"] is True, "kstuff-ng must deduplicate")
+    require(default["hide_after_launch"] is True, "kstuff-ng must enable hide_after_launch")
 
     psw = profile_config.load_profile("pswloader", env={})
+    require(psw["hide_after_launch"] is False, "pswloader should not hide after launch")
     require(psw["app_name"] == "PSWloader", f"unexpected app_name: {psw['app_name']}")
     require(psw["title_id"] == "WKPW00001", f"unexpected title_id: {psw['title_id']}")
     require(psw["port"] == 18183, f"unexpected port: {psw['port']}")
@@ -61,6 +63,7 @@ def main():
     require(psw["payload"]["asset"] == "PSWloader.elf", "unexpected pswloader asset")
 
     linux = profile_config.load_profile("ps5-linux", env={})
+    require(linux["hide_after_launch"] is False, "ps5-linux should not hide after launch")
     require(linux["app_name"] == "PS5 Linux", f"unexpected app_name: {linux['app_name']}")
     require(linux["title_id"] == "WKLN00001", f"unexpected title_id: {linux['title_id']}")
     require(linux["port"] == 18184, f"unexpected port: {linux['port']}")
@@ -70,6 +73,7 @@ def main():
     require(linux["payload"]["asset"] == "ps5-linux-loader-all8-13-pro-20261203.elf", "unexpected ps5-linux asset")
 
     elfldr = profile_config.load_profile("elfldr", env={})
+    require(elfldr["hide_after_launch"] is False, "elfldr should not hide after launch")
     require(elfldr["app_name"] == "ELF Loader", f"unexpected app_name: {elfldr['app_name']}")
     require(elfldr["title_id"] == "WKEL00001", f"unexpected title_id: {elfldr['title_id']}")
     require(elfldr["port"] == 18185, f"unexpected port: {elfldr['port']}")
@@ -80,9 +84,10 @@ def main():
     require(elfldr["payload"]["deduplicate"] is False, "elfldr should allow socksrv self-replacement")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
-    overridden = profile_config.load_profile("kstuff-ng", env={"KSTUFF_TAG": "v9.99"})
+    overridden = profile_config.load_profile("kstuff-ng", env={"KSTUFF_TAG": "v9.99", "HIDE_AFTER_LAUNCH": "0"})
     require(overridden["payload"]["tag"] == "v9.99", "KSTUFF_TAG override failed")
     require(overridden["payload"]["sha256"] == "", "stale SHA-256 must be cleared on tag override")
+    require(overridden["hide_after_launch"] is False, "HIDE_AFTER_LAUNCH=0 env override failed")
 
     with tempfile.TemporaryDirectory(prefix="wkal-profiles-") as tmp:
         # 2. Custom local-payload profile end-to-end (header, param.json, deps, page, registry).
@@ -144,6 +149,7 @@ def main():
             '#define WKAL_PAYLOAD_NAME "ftpsrv"',
             '#define WKAL_PAYLOAD_PROCESS_NAME "ftpsrv.elf"',
             "#define WKAL_PAYLOAD_DEDUP 0",
+            "#define WKAL_HIDE_AFTER_LAUNCH 0",
         ):
             require(snippet in hdr, f"missing in generated wkali_profile.h: {snippet}")
 
@@ -255,6 +261,10 @@ def main():
         expect_profile_error(
             lambda: profile_config.load_profile(write_variant("bad_sha.json", lambda d: d["payload"].update(sha256="xyz")), env={}),
             "invalid sha256",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_hide.json", lambda d: d.update(hide_after_launch="maybe")), env={}),
+            "invalid hide_after_launch",
         )
 
         # Collision checks in validate_all_profiles

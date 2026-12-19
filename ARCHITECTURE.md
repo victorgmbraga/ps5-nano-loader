@@ -43,8 +43,13 @@ The homescreen page runs `frontend/autoloader/app.js` directly:
    briefly for WebKit/kernel memory pressure to settle, and then calls
    `elfldr_spawn()` to start the active profile's embedded ELF payload
    (default: `kstuff-ng`, with a single automatic retry if `kstuff.elf` exits
-   early during initial allocation). There is no listener and `app.js` triggers
-   a `window.close()` fallback when done.
+   early during initial allocation). When `hide_after_launch` is enabled for
+   the active profile (true for `kstuff-ng`), and only after confirming the
+   payload stayed up, `runner.elf` installs a RAM-only `SceShellUI` SQL
+   `BuildWhereClause` filter (`launcher/shellui_hide.c`) and reloads `NPXS40002`
+   (HomeUI) in place so the shortcut disappears until the next reboot without
+   writing to `app.db` or `appinfo.db`. There is no listener and `app.js`
+   triggers a `window.close()` fallback when done.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
 when a process matching `payload.process_name` (e.g. `kstuff.elf`) already
@@ -171,7 +176,7 @@ and updates with two app configurations, embedded resources, service errors,
 notifications, browser launch, foreground-user cleanup, long-log truncation and
 raw DEFLATE. Native ELF compilation still uses the PS5 SDK.
 
-`make test` runs seven offline suites. `tools/test_profiles.py` validates every
+`make test` runs eight offline suites. `tools/test_profiles.py` validates every
 profile in `profiles/*.json` (checking schema, pinned SHA-256, and zero
 collisions with upstream `WKAL00001`/`18181` or between profiles) and exercises
 custom profile header, `param.json`, local payload, page, and registry
@@ -180,8 +185,12 @@ staging tree with no Poops or Lua runtime and no on-screen logs/HUD.
 `tools/test_http_policy.py` checks the loopback server's origin allow-list
 (including per-profile port isolation) and POST-only action gate,
 `tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
-symlinks or truncate long paths, and `tools/test_browser_close.py` verifies the
-`SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow.
+symlinks or truncate long paths, `tools/test_browser_close.py` verifies the
+`SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow,
+`tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher, and
+`tools/test_shellui_hide.py` validates the RAM-only `SceShellUI` hider's Title ID
+gate, SQL `WHERE` rewriter, XOM-safe jumps, prologue validator, `evf_wait` stub
+matcher, and ECMA-335 CLI parser.
 `tools/test_installer.js` checks the silent installer page, cache events, marker
 gate, automatic caching across supported firmwares, rejection outside the
 supported range, error handling, browser auto-close, and pointer redirection.

@@ -215,6 +215,13 @@ def load_profile(profile_spec=None, env=None):
     if icon_path.lower().endswith(".png"):
         validate_png_icon(icon_path)
 
+    hide_raw = (
+        env.get("HIDE_AFTER_LAUNCH")
+        if env.get("HIDE_AFTER_LAUNCH") not in (None, "")
+        else raw.get("hide_after_launch", False)
+    )
+    hide_after_launch = _parse_bool(hide_raw, "hide_after_launch")
+
     payload_name = _check_display_text(
         env.get("PAYLOAD_NAME") or raw_payload.get("name") or app_name, "payload.name"
     )
@@ -308,6 +315,7 @@ def load_profile(profile_spec=None, env=None):
         "thread_name": thread_name,
         "elf_prefix": elf_prefix,
         "icon_path": icon_path,
+        "hide_after_launch": hide_after_launch,
         "deps_dir": deps_dir,
         "launcher_name": launcher_name,
         "launcher_bin": launcher_bin,
@@ -345,6 +353,7 @@ def header_text(profile):
         f'#define WKAL_PAYLOAD_NAME {c_string(payload["name"])}\n'
         f'#define WKAL_PAYLOAD_PROCESS_NAME {c_string(payload["process_name"])}\n'
         f'#define WKAL_PAYLOAD_DEDUP {1 if payload["deduplicate"] else 0}\n'
+        f'#define WKAL_HIDE_AFTER_LAUNCH {1 if profile["hide_after_launch"] else 0}\n'
     )
 
 
@@ -378,6 +387,7 @@ def flat_fields(profile):
         "thread_name": profile["thread_name"],
         "elf_prefix": profile["elf_prefix"],
         "icon_path": profile["icon_path"],
+        "hide_after_launch": "1" if profile["hide_after_launch"] else "0",
         "deps_dir": profile["deps_dir"],
         "launcher_name": profile["launcher_name"],
         "launcher_bin": profile["launcher_bin"],

@@ -14,6 +14,7 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 | **ps5-elfldr** | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) | `GPL-3.0` | `Copyright (C) 2024 John Törnblom` |
 | **ps5-payload-sdk** | [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk) | `GPL-3.0` | Toolchain, CRT & libraries (including GNU `libmicrohttpd`, `LGPL-2.1-or-later`) |
 | **Relapse-RDR2-Fix** (reference) | [skimasklover/Relapse-RDR2-Fix](https://github.com/skimasklover/Relapse-RDR2-Fix) | `GPL-3.0-or-later` | Independent diagnosis of the `SceShellCore` `SERVICE_ID_ADDCONT_ADD_*` whitespace exception referenced by `launcher/shellcore_guard.c` |
+| **ps5-syslang** (reference) | [owendswang/ps5-syslang](https://github.com/owendswang/ps5-syslang) | `GPL-3.0-or-later` | Preserved-context `xsave64`/`xrstor64` thread bootstrap pattern referenced by `launcher/shellui_hide_boot.S` |
 
 ## Embedded Profile Payloads (Downloaded at Build Time)
 

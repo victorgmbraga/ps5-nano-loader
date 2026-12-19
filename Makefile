@@ -71,6 +71,7 @@ test:
 	$(PYTHON) tools/test_webkit_cleaner.py
 	$(PYTHON) tools/test_browser_close.py
 	$(PYTHON) tools/test_shellcore_guard.py
+	$(PYTHON) tools/test_shellui_hide.py
 	node tools/test_installer.js
 	node tools/test_selection_flow.js
 
@@ -89,7 +90,7 @@ $(PAYLOAD_BIN): $(PROFILE_FILE) tools/download_deps.sh
 	./tools/download_deps.sh
 	@test -s $@
 
-$(PAYLOAD_LAUNCHER): $(PAYLOAD_BIN) $(PROFILE_HEADER) launcher/bootstrap.c launcher/runner.c launcher/shellcore_guard.c include/shellcore_guard.h src/browser_close.c include/browser_close.h tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
+$(PAYLOAD_LAUNCHER): $(PAYLOAD_BIN) $(PROFILE_HEADER) launcher/bootstrap.c launcher/runner.c launcher/shellcore_guard.c include/shellcore_guard.h launcher/shellui_hide.c launcher/shellui_hide_hooks.c launcher/shellui_hide_boot.S launcher/shellui_hide.ld include/shellui_hide.h include/shellui_hide_shared.h src/browser_close.c include/browser_close.h tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
 	./tools/build_launcher.sh
 
 # Homescreen page: the profile's payload is embedded in the one-shot launcher,

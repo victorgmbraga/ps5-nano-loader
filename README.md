@@ -20,7 +20,7 @@ This autoloader does it differently:
 
 - **Self-contained cache, no third-party DNS.** After a one-time install, all files are cached straight on your PS5. There is no external server to go down or change behind your back.
 - **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch **kstuff-ng** from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
-- **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process, and the silent blank browser window closes automatically back to the PS5 homescreen.
+- **kstuff-ng starts automatically.** The exploit embeds a one-shot launcher; no ELF is sent over a payload socket. After the chain runs, kstuff-ng is already running in its own process, the silent blank browser window closes automatically back to the PS5 homescreen, and the `kstuff-ng` shortcut hides itself strictly in `SceShellUI` RAM (reappearing automatically after a reboot without modifying `app.db`).
 - **Coexists with the upstream autoloader.** The default `kstuff-ng` profile uses its own PS5 Title ID (`WKKS00001`) and loopback AppCache port (`18182`), so installing it does not overwrite the upstream `WebKit Autoloader` (`WKAL00001` / `18181`). You can also define additional build profiles under `profiles/` to generate independent homescreen shortcuts for other payloads.
 
 > Wobkot supports firmwares **3.00–13.60**, while **kstuff-ng** itself only runs on firmwares supported by the bundled kstuff-ng release.
@@ -140,7 +140,7 @@ python3 tools/check_updates.py
 
 > Notes:
 > - Do **not** run `PS5 Linux` or `PSWloader` in the same boot after `kstuff-ng` — always launch OS loaders from a clean reboot. (`ELF Loader` and `kstuff-ng` can coexist in the same boot; launching `ELF Loader` first is recommended.)
-> - Each shortcut's launcher closes the WebKit browser before spawning its payload and applies a signature-based `SceShellCore` RAM guard (`launcher/shellcore_guard.c`) against malformed `SERVICE_ID_ADDCONT_ADD_*` metadata.
+> - Each shortcut's launcher closes the WebKit browser before spawning its payload and applies a signature-based `SceShellCore` RAM guard (`launcher/shellcore_guard.c`) against malformed `SERVICE_ID_ADDCONT_ADD_*` metadata. Profiles with `"hide_after_launch": true` (enabled for `kstuff-ng`) also apply a RAM-only `SceShellUI` shortcut filter (`launcher/shellui_hide.c`) after confirming the payload stayed up, so the shortcut disappears until the next reboot without touching `app.db` (set `HIDE_AFTER_LAUNCH=0` when building if you prefer to keep the icon visible).
 > - If an installer triggers its automatic one-shot cache self-heal on a corrupted download, it clears the current user's browser AppCache across all WebKit shortcuts.
 
 ## Credits
