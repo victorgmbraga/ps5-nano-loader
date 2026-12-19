@@ -10,9 +10,9 @@
     "name": "PSWloader",
     "process_name": "PSWloader.elf",
     "repo": "mr-Native/PSWloader",
-    "tag": "v1.4-PRE1.5",
+    "tag": "v1.4-PRE2.1",
     "asset": "PSWloader.elf",
-    "sha256": "c220b19324a9f442fc8455be6a6b242dae4d917b164d9c0235b354882ea811e2",
+    "sha256": "7b12ecff96610e080b61fcb20f20f5d70bb90a0cef5943113361d61cd9e66624",
     "deduplicate": true
   }
 }

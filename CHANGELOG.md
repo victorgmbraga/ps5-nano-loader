@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
 * Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
-* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.5` profile (`WKPW00001`, port `18183`) with custom icon.
+* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE2.1` profile (`WKPW00001`, port `18183`) with custom icon.
 * Added [PS5 Linux](https://github.com/soniciso1/ps5-linux) `v2026.12.03-all8-13-pro` profile (`WKLN00001`, port `18184`) with official PS5 Linux logo.
 * Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
 
