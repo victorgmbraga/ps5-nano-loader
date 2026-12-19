@@ -53,6 +53,17 @@ ifneq ($(SIMULATE),0)
 CFLAGS += -DINSTALLER_SIMULATE_CACHE_CORRUPTION=$(SIMULATE)
 endif
 
+SQLITE_DIR := build/deps/sqlite
+SQLITE_C := $(SQLITE_DIR)/sqlite3.c
+SQLITE_H := $(SQLITE_DIR)/sqlite3.h
+SQLITE_OBJ := build/sqlite3.o
+EXTRA_ELF_OBJS :=
+ifeq ($(PROFILE_HOME_PLACEMENT),1)
+SRCS += src/home_placement.c
+CFLAGS += -I$(SQLITE_DIR)
+EXTRA_ELF_OBJS += $(SQLITE_OBJ)
+endif
+
 all: $(ELF)
 
 profile:
@@ -72,6 +83,7 @@ test:
 	$(PYTHON) tools/test_browser_close.py
 	$(PYTHON) tools/test_shellcore_guard.py
 	$(PYTHON) tools/test_shellui_hide.py
+	$(PYTHON) tools/test_home_placement.py
 	node tools/test_installer.js
 	node tools/test_selection_flow.js
 
@@ -112,8 +124,18 @@ registry: version page
 	cp -R build/autoloader/. $(STAGE)/app/$(BUILD_VERSION)/
 	$(PYTHON) tools/gen_file_registry.py $(STAGE) $(word 1,$(REGISTRY)) $(word 2,$(REGISTRY))
 
-$(ELF): registry icons $(SRCS) $(wildcard include/*.h) $(wildcard src/*.h) $(INSTALLER_COMMON_HEADERS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) include/file_registry.c $(LIBS)
+$(SQLITE_C) $(SQLITE_H): tools/download_sqlite.sh
+	./tools/download_sqlite.sh
+	@test -s $(SQLITE_C) && test -s $(SQLITE_H)
+
+$(SQLITE_OBJ): $(SQLITE_C) $(SQLITE_H)
+	@mkdir -p $(dir $@)
+	$(CC) -Os -ffunction-sections -fdata-sections -I$(SQLITE_DIR) \
+	    -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION=1 -DSQLITE_ENABLE_JSON1=1 \
+	    -c $(SQLITE_C) -o $@
+
+$(ELF): registry icons $(EXTRA_ELF_OBJS) $(SRCS) $(wildcard include/*.h) $(wildcard src/*.h) $(INSTALLER_COMMON_HEADERS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) include/file_registry.c $(EXTRA_ELF_OBJS) $(LIBS)
 	$(STRIP) $@
 
 dev: page
@@ -121,7 +143,7 @@ dev: page
 
 clean:
 	rm -rf $(STAGE) build/autoloader build/launcher
-	rm -f $(ELF) $(REGISTRY) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
+	rm -f $(ELF) $(REGISTRY) $(SQLITE_OBJ) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
 	      assets/param.json $(ICONS) frontend/installer-page/logo.svg $(PAYLOAD_LAUNCHER)
 
 .PHONY: all profile version print-version test test-native icons payload-deps page registry dev clean

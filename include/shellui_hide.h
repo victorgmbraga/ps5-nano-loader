@@ -54,6 +54,13 @@ void wkal_sh_build_xom_jump(uint8_t out[32], size_t orig_len, uintptr_t target);
 void wkal_sh_build_trampoline(uint8_t out[64], const uint8_t *orig_bytes,
                               size_t orig_len, uintptr_t resume_addr);
 
+/* Format trampoline relocating supported RIP-relative prologue instructions
+ * (cmpb $imm8, disp32(%rip) -> movabs r11, abs; cmpb [r11], imm8).
+ * Returns 0 on success, -1 if relocation overflows the 64-byte slot. */
+int wkal_sh_build_trampoline_reloc(uint8_t out[64], uintptr_t orig_addr,
+                                   const uint8_t *orig_bytes, size_t orig_len,
+                                   uintptr_t resume_addr);
+
 /* Locate a 0-based MethodDef index by class & method name in an ECMA-335 RO image. */
 int wkal_sh_find_cli_method_index(const uint8_t *ro_buf, size_t ro_len,
                                   const char *target_class,

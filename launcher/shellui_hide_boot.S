@@ -17,6 +17,9 @@ wkal_sh_stub_hdr:
   .quad wkal_sh_hook_app - wkal_sh_stub_hdr
   .quad wkal_sh_hook_con - wkal_sh_stub_hdr
   .quad wkal_sh_hook_mix - wkal_sh_stub_hdr
+  .quad wkal_sh_hook_asi_set - wkal_sh_stub_hdr
+  .quad wkal_sh_hook_asi_rem - wkal_sh_stub_hdr
+  .quad wkal_sh_hook_asi_get - wkal_sh_stub_hdr
 
 .text
 .global wkal_sh_boot_start

@@ -141,6 +141,7 @@ python3 tools/check_updates.py
 > Notes:
 > - Do **not** run `PS5 Linux` or `PSWloader` in the same boot after `kstuff-ng` — always launch OS loaders from a clean reboot. (`ELF Loader` and `kstuff-ng` can coexist in the same boot; launching `ELF Loader` first is recommended.)
 > - Each shortcut's launcher closes the WebKit browser before spawning its payload and applies a signature-based `SceShellCore` RAM guard (`launcher/shellcore_guard.c`) against malformed `SERVICE_ID_ADDCONT_ADD_*` metadata. Profiles with `"hide_after_launch": true` (enabled for `kstuff-ng`) also apply a RAM-only `SceShellUI` shortcut filter (`launcher/shellui_hide.c`) after confirming the payload stayed up, so the shortcut disappears until the next reboot without touching `app.db` (set `HIDE_AFTER_LAUNCH=0` when building if you prefer to keep the icon visible).
+> - Profiles may also opt into Games-tab placement and fixed first-slot ordering via `"display_location": 138` and `"sort_priority": 50` (enabled for `kstuff-ng`, so the shortcut starts selected on boot in the Games tab and reappears there after reboot; override with `DISPLAY_LOCATION=0 SORT_PRIORITY=0` to keep the default Media tab placement).
 > - If an installer triggers its automatic one-shot cache self-heal on a corrupted download, it clears the current user's browser AppCache across all WebKit shortcuts.
 
 ## Credits

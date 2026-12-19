@@ -123,6 +123,10 @@ def render_param_json(profile, info, template_path=PARAM_TEMPLATE):
 
     param["titleId"] = profile["title_id"]
     param["deeplinkUri"] = f"http://127.0.0.1:{profile['port']}/app/index.html"
+    if profile.get("display_location") is not None:
+        param["displayLocation"] = profile["display_location"]
+    else:
+        param.pop("displayLocation", None)
     localized = param.setdefault("localizedParameters", {})
     en_us = localized.setdefault("en-US", {})
     custom = (info.get("custom") or "").strip() if isinstance(info, dict) else ""

@@ -46,9 +46,12 @@ The homescreen page runs `frontend/autoloader/app.js` directly:
    early during initial allocation). When `hide_after_launch` is enabled for
    the active profile (true for `kstuff-ng`), and only after confirming the
    payload stayed up, `runner.elf` installs a RAM-only `SceShellUI` SQL
-   `BuildWhereClause` filter (`launcher/shellui_hide.c`) and reloads `NPXS40002`
-   (HomeUI) in place so the shortcut disappears until the next reboot without
-   writing to `app.db` or `appinfo.db`. There is no listener and `app.js`
+   `BuildWhereClause` filter plus an in-RAM `AsyncStorageNativeImpl` guard
+   (`launcher/shellui_hide.c`) that freezes `NPXS40002`'s
+   `rnps-home-ui:query-cache:` fast-boot snapshot while hidden, then reloads
+   `NPXS40002` (HomeUI) in place so the shortcut disappears until the next
+   reboot without writing to `app.db`, `appinfo.db`, or overwriting the
+   fast-boot experience cache. There is no listener and `app.js`
    triggers a `window.close()` fallback when done.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
@@ -64,7 +67,12 @@ The installation and dispatch flow is fully automated:
    firmwares are served with the attribute immediately.
 3. The modular files are downloaded individually into AppCache.
 4. Once the cache completes, the page checks the `__complete__` marker and calls
-   `/install` to create the homescreen shortcut.
+   `/install` to create the homescreen shortcut. Profiles with
+   `display_location` or `sort_priority` (such as `kstuff-ng` with
+   `displayLocation = 138` for the Games tab and `sortPriority = 50` for the
+   first game slot) also synchronize only that shortcut's Title ID rows in
+   `app.db` and `appinfo.db` (`src/home_placement.c`) using a pinned Public
+   Domain SQLite amalgamation downloaded on demand (`tools/download_sqlite.sh`).
 5. On subsequent launches from the homescreen, the pointer page (`/app/index.html`)
    checks cache completeness and navigates directly to `/app/<version>/index.html`.
 
@@ -176,7 +184,7 @@ and updates with two app configurations, embedded resources, service errors,
 notifications, browser launch, foreground-user cleanup, long-log truncation and
 raw DEFLATE. Native ELF compilation still uses the PS5 SDK.
 
-`make test` runs eight offline suites. `tools/test_profiles.py` validates every
+`make test` runs nine offline suites. `tools/test_profiles.py` validates every
 profile in `profiles/*.json` (checking schema, pinned SHA-256, and zero
 collisions with upstream `WKAL00001`/`18181` or between profiles) and exercises
 custom profile header, `param.json`, local payload, page, and registry
@@ -187,10 +195,12 @@ staging tree with no Poops or Lua runtime and no on-screen logs/HUD.
 `tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
 symlinks or truncate long paths, `tools/test_browser_close.py` verifies the
 `SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow,
-`tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher, and
+`tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher,
 `tools/test_shellui_hide.py` validates the RAM-only `SceShellUI` hider's Title ID
 gate, SQL `WHERE` rewriter, XOM-safe jumps, prologue validator, `evf_wait` stub
-matcher, and ECMA-335 CLI parser.
+matcher, and ECMA-335 CLI parser, and `tools/test_home_placement.py` validates
+homescreen placement (`displayLocation` / `sortPriority`) helpers and SQLite
+`app.db`/`appinfo.db` synchronization fixtures.
 `tools/test_installer.js` checks the silent installer page, cache events, marker
 gate, automatic caching across supported firmwares, rejection outside the
 supported range, error handling, browser auto-close, and pointer redirection.

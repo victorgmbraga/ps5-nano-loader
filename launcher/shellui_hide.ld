@@ -20,6 +20,12 @@ SECTIONS {
     g_wkal_sh_tramp_con = .;
     . = 0x1080;
     g_wkal_sh_tramp_mix = .;
+    . = 0x10C0;
+    g_wkal_sh_tramp_asi_set = .;
+    . = 0x1100;
+    g_wkal_sh_tramp_asi_rem = .;
+    . = 0x1140;
+    g_wkal_sh_tramp_asi_get = .;
     . = 0x4000;
   }
 

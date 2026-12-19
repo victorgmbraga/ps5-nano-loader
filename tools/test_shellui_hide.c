@@ -132,6 +132,77 @@ static void test_prologues_and_trampolines(void) {
   assert(tramp[27] == 0xcc);
   memcpy(&decoded, tramp + 17, 8);
   assert(decoded == 0x81ee5cd2fULL);
+
+  /* Verified FW 11.60 AsyncStorageNativeImpl::SetKeyValue (13 bytes, RIP cmpb) */
+  static const uint8_t asi_set_pro[16] = {
+      0x55, 0x48, 0x89, 0xe5, 0x53, 0x50,
+      0x80, 0x3d, 0x68, 0x37, 0x74, 0x00, 0x00,
+      0x48, 0x89, 0xf3,
+  };
+  assert(wkal_sh_measure_safe_prologue(asi_set_pro, sizeof(asi_set_pro)) == 13);
+  assert(wkal_sh_build_trampoline_reloc(tramp, (uintptr_t)0x826ebe9c0ULL,
+                                        asi_set_pro, 13,
+                                        (uintptr_t)0x826ebe9cdULL) == 0);
+  assert(memcmp(tramp, asi_set_pro, 6) == 0);
+  assert(tramp[6] == 0x49 && tramp[7] == 0xbb);
+  memcpy(&decoded, tramp + 8, 8);
+  assert(decoded == 0x827602135ULL);
+  assert(tramp[16] == 0x41 && tramp[17] == 0x80 && tramp[18] == 0x3b && tramp[19] == 0x00);
+  assert(tramp[20] == 0x48 && tramp[21] == 0xb8 && tramp[30] == 0xff && tramp[31] == 0xe0);
+  memcpy(&decoded, tramp + 22, 8);
+  assert(decoded == 0x826ebe9cdULL);
+  assert(tramp[32] == 0xcc);
+
+  /* Verified FW 11.60 AsyncStorageNativeImpl::RemoveKey (13 bytes, non-RIP) */
+  static const uint8_t asi_rem_pro[16] = {
+      0x55, 0x48, 0x89, 0xe5, 0x53, 0x50,
+      0x48, 0x8b, 0x7f, 0x10, 0x48, 0x89, 0xf3,
+      0xe8, 0x4a, 0xf3,
+  };
+  assert(wkal_sh_measure_safe_prologue(asi_rem_pro, sizeof(asi_rem_pro)) == 13);
+  assert(wkal_sh_build_trampoline_reloc(tramp, (uintptr_t)0x826ebe990ULL,
+                                        asi_rem_pro, 13,
+                                        (uintptr_t)0x826ebe99dULL) == 0);
+  assert(memcmp(tramp, asi_rem_pro, 13) == 0);
+  assert(tramp[13] == 0x48 && tramp[14] == 0xb8 && tramp[23] == 0xff && tramp[24] == 0xe0);
+
+  /* Verified FW 11.60 AsyncStorageNativeImpl::GetValue (18 bytes, RIP cmpb) */
+  static const uint8_t asi_get_pro[20] = {
+      0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53,
+      0x80, 0x3d, 0x21, 0x38, 0x74, 0x00, 0x00,
+      0x49, 0x89,
+  };
+  assert(wkal_sh_measure_safe_prologue(asi_get_pro, sizeof(asi_get_pro)) == 18);
+  assert(wkal_sh_build_trampoline_reloc(tramp, (uintptr_t)0x826ebe900ULL,
+                                        asi_get_pro, 18,
+                                        (uintptr_t)0x826ebe912ULL) == 0);
+  assert(memcmp(tramp, asi_get_pro, 11) == 0);
+  assert(tramp[11] == 0x49 && tramp[12] == 0xbb);
+  memcpy(&decoded, tramp + 13, 8);
+  assert(decoded == 0x827602133ULL);
+  assert(tramp[21] == 0x41 && tramp[22] == 0x80 && tramp[23] == 0x3b && tramp[24] == 0x00);
+  assert(tramp[25] == 0x48 && tramp[26] == 0xb8 && tramp[35] == 0xff && tramp[36] == 0xe0);
+  memcpy(&decoded, tramp + 27, 8);
+  assert(decoded == 0x826ebe912ULL);
+  assert(tramp[37] == 0xcc);
+}
+
+static void test_asi_key_matcher(void) {
+  uint16_t u[128];
+  int n = ascii_to_u16("@@.rnps-home-ui:query-cache:cached:experiences:395971800:7658.0", u, 128);
+  assert(wkal_sh_u16_contains_ascii(u, n, "rnps-home-ui:query-cache:") == 1);
+
+  n = ascii_to_u16("@@.rnps-home-ui:query-cache:_lru.0", u, 128);
+  assert(wkal_sh_u16_contains_ascii(u, n, "rnps-home-ui:query-cache:") == 1);
+
+  n = ascii_to_u16("@@.rnps-home-ui:other-setting", u, 128);
+  assert(wkal_sh_u16_contains_ascii(u, n, "rnps-home-ui:query-cache:") == 0);
+
+  n = ascii_to_u16("rnps-home-ui:query-cache", u, 128);
+  assert(wkal_sh_u16_contains_ascii(u, n, "rnps-home-ui:query-cache:") == 0);
+
+  assert(wkal_sh_u16_contains_ascii(NULL, 10, "rnps-home-ui:query-cache:") == 0);
+  assert(wkal_sh_u16_contains_ascii(u, 0, "rnps-home-ui:query-cache:") == 0);
 }
 
 static void test_evf_and_aot_slot(void) {
@@ -268,6 +339,7 @@ int main(void) {
   test_title_id_validation();
   test_where_rewriter();
   test_prologues_and_trampolines();
+  test_asi_key_matcher();
   test_evf_and_aot_slot();
   test_cli_metadata_parser();
   puts("shellui_hide host unit tests passed.");

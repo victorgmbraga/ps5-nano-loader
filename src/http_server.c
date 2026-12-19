@@ -15,6 +15,7 @@
 #include "file_registry.h"
 #include "inflate.h"
 #include "app_installer.h"
+#include "home_placement.h"
 #include "webkit_cleaner.h"
 #include "simulate_corrupt.h"
 
@@ -157,6 +158,20 @@ enum MHD_Result http_on_request(void *cls, struct MHD_Connection *conn,
          * server stays up and the page tells the user to re-run the installer. */
         int err = installer_install_app_if_needed();
         if (err == 0) {
+#if (WKAL_DISPLAY_LOCATION > 0 || WKAL_SORT_PRIORITY > 0)
+            int hp_rc = wkal_home_placement_apply(WKAL_TITLE_ID,
+                                                  WKAL_DISPLAY_LOCATION,
+                                                  WKAL_SORT_PRIORITY);
+            if (hp_rc == WKAL_HP_APPLIED) {
+                installer_log("[WKALI] Homescreen placement applied (dispLocation=%d, sortPriority=%d).\n",
+                              WKAL_DISPLAY_LOCATION, WKAL_SORT_PRIORITY);
+            } else if (hp_rc == WKAL_HP_UNCHANGED) {
+                installer_log("[WKALI] Homescreen placement already up to date.\n");
+            } else {
+                installer_log("[WKALI] Warning: homescreen placement update failed (%d); app still installed.\n",
+                              hp_rc);
+            }
+#endif
             installer_log("[WKALI] App installed. Stopping server...\n");
             resp = MHD_create_response_from_buffer(strlen("OK"), (void *)"OK",
                                                    MHD_RESPMEM_PERSISTENT);

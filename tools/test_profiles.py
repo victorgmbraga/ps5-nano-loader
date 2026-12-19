@@ -50,9 +50,13 @@ def main():
     require(default["elf_prefix"] == "webkit-autoloader-kstuff-ng", f"unexpected elf_prefix: {default['elf_prefix']}")
     require(default["payload"]["process_name"] == "kstuff.elf", "unexpected payload process_name")
     require(default["payload"]["deduplicate"] is True, "kstuff-ng must deduplicate")
+    require(default["display_location"] == 138, f"unexpected display_location: {default['display_location']}")
+    require(default["sort_priority"] == 50, f"unexpected sort_priority: {default['sort_priority']}")
     require(default["hide_after_launch"] is True, "kstuff-ng must enable hide_after_launch")
 
     psw = profile_config.load_profile("pswloader", env={})
+    require(psw["display_location"] is None, "pswloader should use default display_location")
+    require(psw["sort_priority"] is None, "pswloader should use default sort_priority")
     require(psw["hide_after_launch"] is False, "pswloader should not hide after launch")
     require(psw["app_name"] == "PSWloader", f"unexpected app_name: {psw['app_name']}")
     require(psw["title_id"] == "WKPW00001", f"unexpected title_id: {psw['title_id']}")
@@ -63,6 +67,8 @@ def main():
     require(psw["payload"]["asset"] == "PSWloader.elf", "unexpected pswloader asset")
 
     linux = profile_config.load_profile("ps5-linux", env={})
+    require(linux["display_location"] is None, "ps5-linux should use default display_location")
+    require(linux["sort_priority"] is None, "ps5-linux should use default sort_priority")
     require(linux["hide_after_launch"] is False, "ps5-linux should not hide after launch")
     require(linux["app_name"] == "PS5 Linux", f"unexpected app_name: {linux['app_name']}")
     require(linux["title_id"] == "WKLN00001", f"unexpected title_id: {linux['title_id']}")
@@ -73,6 +79,8 @@ def main():
     require(linux["payload"]["asset"] == "ps5-linux-loader-all8-13-pro-20261203.elf", "unexpected ps5-linux asset")
 
     elfldr = profile_config.load_profile("elfldr", env={})
+    require(elfldr["display_location"] is None, "elfldr should use default display_location")
+    require(elfldr["sort_priority"] is None, "elfldr should use default sort_priority")
     require(elfldr["hide_after_launch"] is False, "elfldr should not hide after launch")
     require(elfldr["app_name"] == "ELF Loader", f"unexpected app_name: {elfldr['app_name']}")
     require(elfldr["title_id"] == "WKEL00001", f"unexpected title_id: {elfldr['title_id']}")
@@ -84,10 +92,20 @@ def main():
     require(elfldr["payload"]["deduplicate"] is False, "elfldr should allow socksrv self-replacement")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
-    overridden = profile_config.load_profile("kstuff-ng", env={"KSTUFF_TAG": "v9.99", "HIDE_AFTER_LAUNCH": "0"})
+    overridden = profile_config.load_profile(
+        "kstuff-ng",
+        env={"KSTUFF_TAG": "v9.99", "HIDE_AFTER_LAUNCH": "0", "DISPLAY_LOCATION": "0", "SORT_PRIORITY": "0"},
+    )
     require(overridden["payload"]["tag"] == "v9.99", "KSTUFF_TAG override failed")
     require(overridden["payload"]["sha256"] == "", "stale SHA-256 must be cleared on tag override")
     require(overridden["hide_after_launch"] is False, "HIDE_AFTER_LAUNCH=0 env override failed")
+    require(overridden["display_location"] is None, "DISPLAY_LOCATION=0 env override failed")
+    require(overridden["sort_priority"] is None, "SORT_PRIORITY=0 env override failed")
+
+    # Verify default kstuff-ng param.json includes displayLocation=138
+    kstuff_param = json.loads(gen_version.render_param_json(default, {"title": "0.9.1", "custom": ""}).decode("utf-8"))
+    require(kstuff_param.get("displayLocation") == 138, "kstuff-ng param.json must set displayLocation=138")
+    require(kstuff_param.get("applicationCategoryType") == 65536, "kstuff-ng param.json must keep applicationCategoryType=65536")
 
     with tempfile.TemporaryDirectory(prefix="wkal-profiles-") as tmp:
         # 2. Custom local-payload profile end-to-end (header, param.json, deps, page, registry).
@@ -149,6 +167,8 @@ def main():
             '#define WKAL_PAYLOAD_NAME "ftpsrv"',
             '#define WKAL_PAYLOAD_PROCESS_NAME "ftpsrv.elf"',
             "#define WKAL_PAYLOAD_DEDUP 0",
+            "#define WKAL_DISPLAY_LOCATION 0",
+            "#define WKAL_SORT_PRIORITY 0",
             "#define WKAL_HIDE_AFTER_LAUNCH 0",
         ):
             require(snippet in hdr, f"missing in generated wkali_profile.h: {snippet}")
@@ -157,6 +177,7 @@ def main():
         param_bytes = gen_version.render_param_json(custom, {"title": "0.9.1", "custom": ""})
         param = json.loads(param_bytes.decode("utf-8"))
         require(param["titleId"] == "WKFT00001", "param.json titleId mismatch")
+        require("displayLocation" not in param, "default custom param.json must omit displayLocation")
         require(
             param["deeplinkUri"] == "http://127.0.0.1:19183/app/index.html",
             "param.json deeplinkUri mismatch",
@@ -265,6 +286,14 @@ def main():
         expect_profile_error(
             lambda: profile_config.load_profile(write_variant("bad_hide.json", lambda d: d.update(hide_after_launch="maybe")), env={}),
             "invalid hide_after_launch",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_disp.json", lambda d: d.update(display_location=70000)), env={}),
+            "out-of-range display_location",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(write_variant("bad_sort.json", lambda d: d.update(sort_priority=1000)), env={}),
+            "out-of-range sort_priority",
         )
 
         # Collision checks in validate_all_profiles

@@ -63,58 +63,74 @@ int wkal_sh_validate_title_id(const char *title_id) {
   return title_id[9] == '\0';
 }
 
+static size_t sh_decode_prologue_insn(const uint8_t *code, size_t rem,
+                                      int *is_rip_cmpb) {
+  *is_rip_cmpb = 0;
+  if (!code || rem == 0) {
+    return 0;
+  }
+  uint8_t b = code[0];
+  /* 1-byte push r{a,c,d,b,sp,bp,si,di}: 50..57 */
+  if (b >= 0x50 && b <= 0x57) {
+    return 1;
+  }
+  /* REX.B push r8..r15: 41 50..57 */
+  if (b == 0x41 && rem >= 2 && code[1] >= 0x50 && code[1] <= 0x57) {
+    return 2;
+  }
+  /* mov rbp, rsp: 48 89 e5 or 48 8b ec */
+  if (b == 0x48 && rem >= 3 &&
+      ((code[1] == 0x89 && code[2] == 0xe5) ||
+       (code[1] == 0x8b && code[2] == 0xec))) {
+    return 3;
+  }
+  /* sub rsp, imm8: 48 83 ec imm8 */
+  if (b == 0x48 && rem >= 4 && code[1] == 0x83 && code[2] == 0xec) {
+    return 4;
+  }
+  /* sub rsp, imm32: 48 81 ec imm32 */
+  if (b == 0x48 && rem >= 7 && code[1] == 0x81 && code[2] == 0xec) {
+    return 7;
+  }
+  /* mov [rbp+disp8], reg64: (48|4c) 89 (ModRM mod=01 rm=101) disp8 */
+  if ((b == 0x48 || b == 0x4c) && rem >= 4 &&
+      code[1] == 0x89 && (code[2] & 0xc7) == 0x45) {
+    return 4;
+  }
+  /* mov reg64, [reg64+disp8] (no SIB): (48|49|4c|4d) 8b (mod=01 rm!=100) disp8 */
+  if ((b == 0x48 || b == 0x49 || b == 0x4c || b == 0x4d) && rem >= 4 &&
+      code[1] == 0x8b && (code[2] & 0xc0) == 0x40 && (code[2] & 0x07) != 0x04) {
+    return 4;
+  }
+  /* mov reg64, reg64 (non-RIP-relative): (48|49|4c|4d) (89|8b) (c0..ff) */
+  if ((b == 0x48 || b == 0x49 || b == 0x4c || b == 0x4d) && rem >= 3 &&
+      (code[1] == 0x89 || code[1] == 0x8b) && (code[2] & 0xc0) == 0xc0) {
+    return 3;
+  }
+  /* cmpb $imm8, disp32(%rip): 80 3d <disp32> <imm8> (relocated in trampoline) */
+  if (b == 0x80 && rem >= 7 && code[1] == 0x3d) {
+    *is_rip_cmpb = 1;
+    return 7;
+  }
+  return 0;
+}
+
 size_t wkal_sh_measure_safe_prologue(const uint8_t *code, size_t max_len) {
   if (!code || max_len < 12) {
     return 0;
   }
   size_t pos = 0;
+  int rip_cmpb_count = 0;
   while (pos < 12 && pos < max_len) {
-    uint8_t b = code[pos];
-    /* 1-byte push r{a,c,d,b,sp,bp,si,di}: 50..57 */
-    if (b >= 0x50 && b <= 0x57) {
-      pos += 1;
-      continue;
+    int is_rip = 0;
+    size_t ilen = sh_decode_prologue_insn(code + pos, max_len - pos, &is_rip);
+    if (ilen == 0) {
+      return 0;
     }
-    /* REX.B push r8..r15: 41 50..57 */
-    if (b == 0x41 && pos + 2 <= max_len &&
-        code[pos + 1] >= 0x50 && code[pos + 1] <= 0x57) {
-      pos += 2;
-      continue;
+    if (is_rip && ++rip_cmpb_count > 1) {
+      return 0;
     }
-    /* mov rbp, rsp: 48 89 e5 or 48 8b ec */
-    if (b == 0x48 && pos + 3 <= max_len &&
-        ((code[pos + 1] == 0x89 && code[pos + 2] == 0xe5) ||
-         (code[pos + 1] == 0x8b && code[pos + 2] == 0xec))) {
-      pos += 3;
-      continue;
-    }
-    /* sub rsp, imm8: 48 83 ec imm8 */
-    if (b == 0x48 && pos + 4 <= max_len &&
-        code[pos + 1] == 0x83 && code[pos + 2] == 0xec) {
-      pos += 4;
-      continue;
-    }
-    /* sub rsp, imm32: 48 81 ec imm32 */
-    if (b == 0x48 && pos + 7 <= max_len &&
-        code[pos + 1] == 0x81 && code[pos + 2] == 0xec) {
-      pos += 7;
-      continue;
-    }
-    /* mov [rbp+disp8], reg64: (48|4c) 89 (ModRM mod=01 rm=101) disp8 */
-    if ((b == 0x48 || b == 0x4c) && pos + 4 <= max_len &&
-        code[pos + 1] == 0x89 && (code[pos + 2] & 0xc7) == 0x45) {
-      pos += 4;
-      continue;
-    }
-    /* mov reg64, reg64 (non-RIP-relative): (48|49|4c|4d) (89|8b) (c0..ff) */
-    if ((b == 0x48 || b == 0x49 || b == 0x4c || b == 0x4d) &&
-        pos + 3 <= max_len &&
-        (code[pos + 1] == 0x89 || code[pos + 1] == 0x8b) &&
-        (code[pos + 2] & 0xc0) == 0xc0) {
-      pos += 3;
-      continue;
-    }
-    return 0;
+    pos += ilen;
   }
   return (pos >= 12 && pos <= 28) ? pos : 0;
 }
@@ -176,6 +192,58 @@ void wkal_sh_build_trampoline(uint8_t out[64], const uint8_t *orig_bytes,
   memcpy(out + orig_len + 2, &addr64, sizeof(addr64));
   out[orig_len + 10] = 0xff;
   out[orig_len + 11] = 0xe0;
+}
+
+int wkal_sh_build_trampoline_reloc(uint8_t out[64], uintptr_t orig_addr,
+                                   const uint8_t *orig_bytes, size_t orig_len,
+                                   uintptr_t resume_addr) {
+  memset(out, 0xcc, 64);
+  if (!orig_bytes || orig_len == 0 || orig_len > 32) {
+    return -1;
+  }
+  size_t ipos = 0;
+  size_t opos = 0;
+  while (ipos < orig_len) {
+    int is_rip = 0;
+    size_t ilen = sh_decode_prologue_insn(orig_bytes + ipos, orig_len - ipos,
+                                          &is_rip);
+    if (ilen == 0) {
+      return -1;
+    }
+    if (is_rip) {
+      /* Relocate: 80 3d <disp32> <imm8>  ->  movabs r11, abs; cmpb [r11], imm8 */
+      if (opos + 14 + 12 > 64) {
+        return -1;
+      }
+      int32_t disp = 0;
+      memcpy(&disp, orig_bytes + ipos + 2, sizeof(disp));
+      uint64_t abs_addr = (uint64_t)((intptr_t)(orig_addr + ipos + 7) +
+                                     (intptr_t)disp);
+      uint8_t imm8 = orig_bytes[ipos + 6];
+      out[opos + 0] = 0x49;
+      out[opos + 1] = 0xbb;
+      memcpy(out + opos + 2, &abs_addr, sizeof(abs_addr));
+      out[opos + 10] = 0x41;
+      out[opos + 11] = 0x80;
+      out[opos + 12] = 0x3b;
+      out[opos + 13] = imm8;
+      opos += 14;
+    } else {
+      if (opos + ilen + 12 > 64) {
+        return -1;
+      }
+      memcpy(out + opos, orig_bytes + ipos, ilen);
+      opos += ilen;
+    }
+    ipos += ilen;
+  }
+  out[opos + 0] = 0x48;
+  out[opos + 1] = 0xb8;
+  uint64_t addr64 = (uint64_t)resume_addr;
+  memcpy(out + opos + 2, &addr64, sizeof(addr64));
+  out[opos + 10] = 0xff;
+  out[opos + 11] = 0xe0;
+  return 0;
 }
 
 int wkal_sh_decode_aot_call_slot(const uint8_t insn[5], uintptr_t slot_addr,
@@ -387,6 +455,7 @@ INCASSET(wkal_sh_stub_bin, "shellui_hide_stub.bin");
 #define SH_DEBUG_AUTHID   0x4800000000010003ULL
 #define SH_MAX_ATTEMPTS   5
 #define SH_MAX_RO_SCAN_SZ (8u * 1024u * 1024u)
+#define SH_NUM_SITES      6
 
 struct sh_creds {
   pid_t self;
@@ -812,7 +881,7 @@ static int sh_attach_at_evf_wait(pid_t pid, const struct sh_evf_site *site,
   }
 }
 
-static int sh_threads_clear(pid_t pid, const struct sh_hook_site sites[3]) {
+static int sh_threads_clear(pid_t pid, const struct sh_hook_site sites[SH_NUM_SITES]) {
   int n = sh_ptrace(PT_GETNUMLWPS, pid, 0, 0);
   if (n <= 0 || n > 4096) {
     return -1;
@@ -834,7 +903,7 @@ static int sh_threads_clear(pid_t pid, const struct sh_hook_site sites[3]) {
       break;
     }
     uintptr_t rip = (uintptr_t)r.r_rip;
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < SH_NUM_SITES; k++) {
       if (sites[k].enabled && rip >= sites[k].fn &&
           rip < sites[k].fn + sites[k].orig_len) {
         rc = 1;
@@ -983,6 +1052,15 @@ enum wkal_shellui_hide_status wkal_shellui_hide_apply(const char *title_id) {
   uintptr_t fn_mix = sh_resolve_aot_method(
       pid, "Sce.Vsh.Accessor.Db.dll.sprx",
       "AppBrowseMixedItemAccessor", "BuildWhereClause");
+  uintptr_t fn_asi_set = sh_resolve_aot_method(
+      pid, "ReactNative.PUI.dll.sprx",
+      "AsyncStorageNativeImpl", "SetKeyValue");
+  uintptr_t fn_asi_rem = sh_resolve_aot_method(
+      pid, "ReactNative.PUI.dll.sprx",
+      "AsyncStorageNativeImpl", "RemoveKey");
+  uintptr_t fn_asi_get = sh_resolve_aot_method(
+      pid, "ReactNative.PUI.dll.sprx",
+      "AsyncStorageNativeImpl", "GetValue");
   uintptr_t fn_reload = sh_resolve_aot_method(
       pid, "ReactNative.Vsh.Common.dll.sprx",
       "ReactApplicationSceneManager", "ReloadApp");
@@ -1038,10 +1116,12 @@ enum wkal_shellui_hide_status wkal_shellui_hide_apply(const char *title_id) {
   }
 
   /* Validate prologues passively before attaching to SceShellUI. */
-  struct sh_hook_site sites[3];
+  struct sh_hook_site sites[SH_NUM_SITES];
   memset(sites, 0, sizeof(sites));
-  uintptr_t cand_fns[3] = {fn_app, fn_con, fn_mix};
-  for (int i = 0; i < 3; i++) {
+  uintptr_t cand_fns[SH_NUM_SITES] = {
+      fn_app, fn_con, fn_mix, fn_asi_set, fn_asi_rem, fn_asi_get,
+  };
+  for (int i = 0; i < SH_NUM_SITES; i++) {
     if (!cand_fns[i]) {
       continue;
     }
@@ -1105,17 +1185,24 @@ enum wkal_shellui_hide_status wkal_shellui_hide_apply(const char *title_id) {
 
     uint8_t tramp_page[0x1000];
     memset(tramp_page, 0xcc, sizeof(tramp_page));
-    static const size_t tramp_offs[3] = {0x00, 0x40, 0x80};
-    const uint64_t hook_offs[3] = {
-        hdr->off_hook_app, hdr->off_hook_con, hdr->off_hook_mix,
+    static const size_t tramp_offs[SH_NUM_SITES] = {
+        0x00, 0x40, 0x80, 0xC0, 0x100, 0x140,
     };
-    for (int i = 0; i < 3; i++) {
+    const uint64_t hook_offs[SH_NUM_SITES] = {
+        hdr->off_hook_app,     hdr->off_hook_con,     hdr->off_hook_mix,
+        hdr->off_hook_asi_set, hdr->off_hook_asi_rem, hdr->off_hook_asi_get,
+    };
+    for (int i = 0; i < SH_NUM_SITES; i++) {
       if (!sites[i].enabled) {
         continue;
       }
-      wkal_sh_build_trampoline(tramp_page + tramp_offs[i],
-                               sites[i].orig_bytes, sites[i].orig_len,
-                               sites[i].fn + sites[i].orig_len);
+      if (wkal_sh_build_trampoline_reloc(tramp_page + tramp_offs[i],
+                                         sites[i].fn, sites[i].orig_bytes,
+                                         sites[i].orig_len,
+                                         sites[i].fn + sites[i].orig_len) != 0) {
+        sites[i].enabled = 0;
+        continue;
+      }
       wkal_sh_build_xom_jump(sites[i].jmp_bytes, sites[i].orig_len,
                              mapping + hook_offs[i]);
     }
@@ -1164,7 +1251,7 @@ enum wkal_shellui_hide_status wkal_shellui_hide_apply(const char *title_id) {
 
     int patched_cnt = 0;
     int write_ok = 1;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < SH_NUM_SITES; i++) {
       if (!sites[i].enabled) {
         continue;
       }
@@ -1176,7 +1263,7 @@ enum wkal_shellui_hide_status wkal_shellui_hide_apply(const char *title_id) {
       patched_cnt++;
     }
     if (!write_ok) {
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < SH_NUM_SITES; i++) {
         if (sites[i].enabled) {
           (void)kernel_proc_copyin(pid, sites[i].orig_bytes,
                                    (intptr_t)sites[i].fn, sites[i].orig_len);

@@ -67,6 +67,29 @@ def _parse_bool(value, field_name):
     raise ProfileError(f"Invalid boolean for {field_name}: {value!r}")
 
 
+def _parse_optional_int(raw_val, env_val, field_name, min_val, max_val):
+    if env_val is not None:
+        s = env_val.strip()
+        if s == "" or s == "0" or s.lower() in ("none", "default"):
+            return None
+        val = s
+    else:
+        val = raw_val
+        if val is None or val == "":
+            return None
+    if isinstance(val, bool):
+        raise ProfileError(f"Invalid integer for {field_name}: {val!r}")
+    try:
+        parsed = int(val)
+    except (TypeError, ValueError) as exc:
+        raise ProfileError(f"Invalid integer for {field_name}: {val!r}") from exc
+    if not (min_val <= parsed <= max_val):
+        raise ProfileError(
+            f"{field_name} out of range ({parsed}; expected {min_val}..{max_val})"
+        )
+    return parsed
+
+
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 PNG_COLOR_TYPES_ALLOWED = {2: "RGB", 6: "RGBA"}
 
@@ -215,6 +238,21 @@ def load_profile(profile_spec=None, env=None):
     if icon_path.lower().endswith(".png"):
         validate_png_icon(icon_path)
 
+    display_location = _parse_optional_int(
+        raw.get("display_location"),
+        env.get("DISPLAY_LOCATION"),
+        "display_location",
+        1,
+        65535,
+    )
+    sort_priority = _parse_optional_int(
+        raw.get("sort_priority"),
+        env.get("SORT_PRIORITY"),
+        "sort_priority",
+        1,
+        999,
+    )
+
     hide_raw = (
         env.get("HIDE_AFTER_LAUNCH")
         if env.get("HIDE_AFTER_LAUNCH") not in (None, "")
@@ -315,6 +353,8 @@ def load_profile(profile_spec=None, env=None):
         "thread_name": thread_name,
         "elf_prefix": elf_prefix,
         "icon_path": icon_path,
+        "display_location": display_location,
+        "sort_priority": sort_priority,
         "hide_after_launch": hide_after_launch,
         "deps_dir": deps_dir,
         "launcher_name": launcher_name,
@@ -353,6 +393,8 @@ def header_text(profile):
         f'#define WKAL_PAYLOAD_NAME {c_string(payload["name"])}\n'
         f'#define WKAL_PAYLOAD_PROCESS_NAME {c_string(payload["process_name"])}\n'
         f'#define WKAL_PAYLOAD_DEDUP {1 if payload["deduplicate"] else 0}\n'
+        f'#define WKAL_DISPLAY_LOCATION {profile["display_location"] or 0}\n'
+        f'#define WKAL_SORT_PRIORITY {profile["sort_priority"] or 0}\n'
         f'#define WKAL_HIDE_AFTER_LAUNCH {1 if profile["hide_after_launch"] else 0}\n'
     )
 
@@ -387,6 +429,9 @@ def flat_fields(profile):
         "thread_name": profile["thread_name"],
         "elf_prefix": profile["elf_prefix"],
         "icon_path": profile["icon_path"],
+        "display_location": str(profile["display_location"] or 0),
+        "sort_priority": str(profile["sort_priority"] or 0),
+        "home_placement": "1" if (profile["display_location"] or profile["sort_priority"]) else "0",
         "hide_after_launch": "1" if profile["hide_after_launch"] else "0",
         "deps_dir": profile["deps_dir"],
         "launcher_name": profile["launcher_name"],
@@ -416,6 +461,9 @@ def make_vars_text(profile):
         f"PAYLOAD_BIN := {mk_escape(fields['payload_dest'])}\n"
         f"PAYLOAD_LAUNCHER := {mk_escape(fields['launcher_bin'])}\n"
         f"PAYLOAD_LAUNCHER_NAME := {mk_escape(fields['launcher_name'])}\n"
+        f"PROFILE_DISPLAY_LOCATION := {mk_escape(fields['display_location'])}\n"
+        f"PROFILE_SORT_PRIORITY := {mk_escape(fields['sort_priority'])}\n"
+        f"PROFILE_HOME_PLACEMENT := {mk_escape(fields['home_placement'])}\n"
     )
 
 

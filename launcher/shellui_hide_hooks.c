@@ -14,6 +14,9 @@ struct wkal_sh_shared g_wkal_sh_shared;
 extern void *g_wkal_sh_tramp_app(void *self, void *bind_values) __attribute__((visibility("hidden")));
 extern void *g_wkal_sh_tramp_con(void *self, void *bind_values) __attribute__((visibility("hidden")));
 extern void *g_wkal_sh_tramp_mix(void *self) __attribute__((visibility("hidden")));
+extern void *g_wkal_sh_tramp_asi_set(void *self, void *key, void *val) __attribute__((visibility("hidden")));
+extern void *g_wkal_sh_tramp_asi_rem(void *self, void *key) __attribute__((visibility("hidden")));
+extern void *g_wkal_sh_tramp_asi_get(void *self, void *key) __attribute__((visibility("hidden")));
 
 static void *wkal_sh_filter_where(void *orig, const char *col_expr,
                                   volatile uint32_t *filtered_cnt) {
@@ -82,6 +85,54 @@ void *wkal_sh_hook_mix(void *self) {
   __atomic_fetch_add(&g_wkal_sh_shared.calls_mix, 1, __ATOMIC_RELAXED);
   return wkal_sh_filter_where(orig, "grp.itemId",
                               &g_wkal_sh_shared.filtered_mix);
+}
+
+/* Freeze NPXS40002's fast-boot AsyncStorage query-cache while RAM hiding is
+ * active: returning NULL from SetKeyValue/RemoveKey reports success without
+ * persisting a list missing the hidden shortcut to asi_sqlite.db, and
+ * returning NULL from GetValue triggers a clean cache miss during in-place
+ * ReloadApp so HomeUI reads the filtered app.db immediately. */
+static int wkal_sh_is_home_query_cache_key(void *key) {
+  if (!g_wkal_sh_shared.active || !key) {
+    return 0;
+  }
+  int32_t (*str_len)(void *) =
+      (int32_t (*)(void *))(uintptr_t)g_wkal_sh_shared.mono_string_length;
+  const uint16_t *(*str_chars)(void *) =
+      (const uint16_t *(*)(void *))(uintptr_t)g_wkal_sh_shared.mono_string_chars;
+  if (!str_len || !str_chars) {
+    return 0;
+  }
+  int len = str_len(key);
+  const uint16_t *chars = str_chars(key);
+  return wkal_sh_u16_contains_ascii(chars, len, "rnps-home-ui:query-cache:");
+}
+
+void *wkal_sh_hook_asi_set(void *self, void *key, void *val) {
+  __atomic_fetch_add(&g_wkal_sh_shared.calls_asi_set, 1, __ATOMIC_RELAXED);
+  if (wkal_sh_is_home_query_cache_key(key)) {
+    __atomic_fetch_add(&g_wkal_sh_shared.blocked_asi, 1, __ATOMIC_RELAXED);
+    return (void *)0;
+  }
+  return g_wkal_sh_tramp_asi_set(self, key, val);
+}
+
+void *wkal_sh_hook_asi_rem(void *self, void *key) {
+  __atomic_fetch_add(&g_wkal_sh_shared.calls_asi_rem, 1, __ATOMIC_RELAXED);
+  if (wkal_sh_is_home_query_cache_key(key)) {
+    __atomic_fetch_add(&g_wkal_sh_shared.blocked_asi, 1, __ATOMIC_RELAXED);
+    return (void *)0;
+  }
+  return g_wkal_sh_tramp_asi_rem(self, key);
+}
+
+void *wkal_sh_hook_asi_get(void *self, void *key) {
+  __atomic_fetch_add(&g_wkal_sh_shared.calls_asi_get, 1, __ATOMIC_RELAXED);
+  if (wkal_sh_is_home_query_cache_key(key)) {
+    __atomic_fetch_add(&g_wkal_sh_shared.blocked_asi, 1, __ATOMIC_RELAXED);
+    return (void *)0;
+  }
+  return g_wkal_sh_tramp_asi_get(self, key);
 }
 
 int wkal_sh_do_reload(void *unused) {

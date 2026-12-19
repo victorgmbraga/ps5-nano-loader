@@ -28,6 +28,14 @@
 #define WKAL_TITLE_ID "WKKS00001"
 #endif
 
+#ifndef WKAL_DISPLAY_LOCATION
+#define WKAL_DISPLAY_LOCATION 0
+#endif
+
+#ifndef WKAL_SORT_PRIORITY
+#define WKAL_SORT_PRIORITY 0
+#endif
+
 /* Process identity — used to kill stale installer instances on startup */
 #ifndef WKALI_THREAD_NAME
 #define WKALI_THREAD_NAME "wkks.elf"

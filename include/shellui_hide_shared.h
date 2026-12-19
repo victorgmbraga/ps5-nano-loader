@@ -16,10 +16,13 @@
 #define WKAL_SH_BOOT_XMASK  176
 #define WKAL_SH_BOOT_XSTATE 192
 
-#define WKAL_SH_TRAMP_APP_OFF 0x1000
-#define WKAL_SH_TRAMP_CON_OFF 0x1040
-#define WKAL_SH_TRAMP_MIX_OFF 0x1080
-#define WKAL_SH_SHARED_OFF    0x4000
+#define WKAL_SH_TRAMP_APP_OFF     0x1000
+#define WKAL_SH_TRAMP_CON_OFF     0x1040
+#define WKAL_SH_TRAMP_MIX_OFF     0x1080
+#define WKAL_SH_TRAMP_ASI_SET_OFF 0x10C0
+#define WKAL_SH_TRAMP_ASI_REM_OFF 0x1100
+#define WKAL_SH_TRAMP_ASI_GET_OFF 0x1140
+#define WKAL_SH_SHARED_OFF        0x4000
 
 #ifndef __ASSEMBLER__
 #include <stddef.h>
@@ -66,6 +69,10 @@ struct wkal_sh_shared {
   volatile uint32_t filtered_app;
   volatile uint32_t filtered_con;
   volatile uint32_t filtered_mix;
+  volatile uint32_t calls_asi_set;
+  volatile uint32_t calls_asi_rem;
+  volatile uint32_t calls_asi_get;
+  volatile uint32_t blocked_asi;
   volatile uint32_t reload_count;
   uint32_t pad;
 };
@@ -79,6 +86,9 @@ struct wkal_sh_stub_header {
   uint64_t off_hook_app;
   uint64_t off_hook_con;
   uint64_t off_hook_mix;
+  uint64_t off_hook_asi_set;
+  uint64_t off_hook_asi_rem;
+  uint64_t off_hook_asi_get;
 };
 
 static inline int wkal_sh_is_space(uint16_t c) {
@@ -193,5 +203,31 @@ static inline int wkal_sh_rewrite_where_u16(const uint16_t *orig, int orig_len,
 
   out[pos] = '\0';
   return pos;
+}
+
+/* Case-sensitive ASCII substring search inside a Mono UTF-16LE string buffer. */
+static inline int wkal_sh_u16_contains_ascii(const uint16_t *hay, int hay_len,
+                                             const char *needle) {
+  if (!hay || hay_len <= 0 || !needle || !needle[0]) {
+    return 0;
+  }
+  int nlen = 0;
+  while (needle[nlen] != '\0') {
+    nlen++;
+  }
+  if (nlen > hay_len) {
+    return 0;
+  }
+  int limit = hay_len - nlen;
+  for (int i = 0; i <= limit; i++) {
+    int j = 0;
+    while (j < nlen && hay[i + j] == (uint16_t)(unsigned char)needle[j]) {
+      j++;
+    }
+    if (j == nlen) {
+      return 1;
+    }
+  }
+  return 0;
 }
 #endif

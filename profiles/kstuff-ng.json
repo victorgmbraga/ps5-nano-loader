@@ -6,6 +6,8 @@
   "thread_name": "wkks.elf",
   "elf_prefix": "webkit-autoloader-kstuff-ng",
   "icon": "assets/kstuff-ng-icon.png",
+  "display_location": 138,
+  "sort_priority": 50,
   "hide_after_launch": true,
   "payload": {
     "name": "kstuff-ng",
