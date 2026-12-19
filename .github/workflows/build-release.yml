@@ -190,8 +190,12 @@ jobs:
           fi
 
           elf_files=()
+          has_pswloader="false"
           while IFS=$'\t' read -r _profile _app_name _title_id elf; do
             elf_files+=("release-assets/$elf")
+            if [[ "$_profile" == "pswloader" ]]; then
+              has_pswloader="true"
+            fi
           done < release-assets/manifest.tsv
 
           if [[ "${#elf_files[@]}" -eq 0 ]]; then
@@ -213,6 +217,14 @@ jobs:
               printf '| `%s` | %s | `%s` | [%s](https://github.com/%s/releases/download/%s/%s) |\n' \
                 "$profile" "$app_name" "$title_id" "$elf" "$REPO" "$TAG" "$elf"
             done < release-assets/manifest.tsv
+            printf '\n## Licenses & Third-Party Notices\n\n'
+            printf 'The installer and launcher components are licensed under [GPL-3.0](https://github.com/%s/blob/%s/LICENSE). Corresponding source links and full notices for all bundled payloads are listed in [THIRD_PARTY_NOTICES.md](https://github.com/%s/blob/%s/THIRD_PARTY_NOTICES.md).\n' \
+              "$REPO" "$SHA" "$REPO" "$SHA"
+            if [[ "$has_pswloader" == "true" ]]; then
+              printf '\n> **PSWloader Notice (`PolyForm-Noncommercial-1.0.0`, noncommercial use only):**\n'
+              printf '> `Required Notice: Copyright (c) 2026, the authors of PSWloader (https://github.com/mr-Native/PSWloader)`\n'
+              printf '> License terms: https://polyformproject.org/licenses/noncommercial/1.0.0\n'
+            fi
             printf '\n---\n\n%s\n' "$changelog"
           } > release_body.md
 

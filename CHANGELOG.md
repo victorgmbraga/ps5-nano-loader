@@ -9,17 +9,30 @@ All notable changes to this project will be documented in this file.
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
 * Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
-* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.3` profile (`WKPW00001`, port `18183`).
+* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE1.4` profile (`WKPW00001`, port `18183`) with custom icon.
+* Added [PS5 Linux](https://github.com/soniciso1/ps5-linux) `v2026.12.03-all8-13-pro` profile (`WKLN00001`, port `18184`) with official PS5 Linux logo.
+* Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
 
 ### Changed
 * Give the default `kstuff-ng` shortcut its own PS5 identity (`kstuff-ng`,
   Title ID `WKKS00001`, AppCache port `18182`, installer thread `wkks.elf`) so
   it coexists side by side with the upstream `WebKit Autoloader` (`WKAL00001` /
-  `18181`) without overwriting it.
+  `18181`) without overwriting it, and added a custom `kstuff-ng` icon.
 * Added build profiles (`profiles/*.json`, selected via `PROFILE=<name>`) to
   build independent homescreen shortcuts for other embedded ELF payloads
   (GitHub release or local ELF), each with its own Title ID, loopback port,
-  icon, and one-shot launcher.
+  512x512 RGB/RGBA PNG or SVG icon, and one-shot launcher.
+* Split launcher execution into a minimal `SceRedisServer` bootstrapper
+  (`launcher/bootstrap.c`) and a disposable `wkal-runner.elf` process
+  (`launcher/runner.c`) that closes the browser first, waits for WebKit/kernel
+  memory pressure to settle (preventing `kstuff-ng` `core_main.c:125`
+  allocation failures, with one automatic retry), and applies a signature-based
+  `SceShellCore` RAM guard (`launcher/shellcore_guard.c`) against malformed
+  whitespace `SERVICE_ID_ADDCONT_ADD_*` metadata.
+* Added rootless Podman support in `build_release.sh`, PNG icon format
+  validation in `tools/profile_config.py`, upstream release checking via
+  `tools/check_updates.py` (plus weekly GitHub Actions check), and third-party
+  license/notice documentation in `THIRD_PARTY_NOTICES.md` and release notes.
 * Replaced remote-loader's `site.js`/`loader.js`/`standalone.js` queue layer
   with a direct Wobkot/Relapse runner in `frontend/autoloader/app.js`, cutting
   unused runtime modules from the AppCache and WebKit heap.

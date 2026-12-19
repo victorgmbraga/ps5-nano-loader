@@ -40,7 +40,14 @@ for var in GITHUB_TOKEN APP_NAME TITLE_ID WKALI_PORT THREAD_NAME ELF_PREFIX ICON
     fi
 done
 
-docker run --rm -u "$(id -u):$(id -g)" \
+USER_ARGS=()
+# Rootless Podman maps container root (0:0) to the invoking host user; passing
+# -u uid:gid breaks write permissions on the bind-mounted /src volume.
+if ! docker --version 2>/dev/null | grep -qi podman; then
+    USER_ARGS=(-u "$(id -u):$(id -g)")
+fi
+
+docker run --rm "${USER_ARGS[@]}" \
     "${ENV_ARGS[@]}" \
     -v "$(pwd)":/src -w /src "$IMAGE_NAME" make clean all
 mv installer.elf "$OUTPUT_ELF"

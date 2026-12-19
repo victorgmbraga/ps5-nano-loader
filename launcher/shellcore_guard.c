@@ -1,5 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * Signature-based SceShellCore service-ID whitespace guard.
+ *
+ * Addresses the malformed SERVICE_ID_ADDCONT_ADD_* ("\r\n  ") SceShellCore
+ * exception independently documented by skimasklover/Relapse-RDR2-Fix
+ * (GPL-3.0-or-later). Uses a dynamic position-independent opcode signature
+ * rather than firmware-hardcoded offsets.
  *
  * Patches only when the collector loop and throw site both match uniquely in
  * SceShellCore.elf's executable mapping. Preserves the jump displacement byte,

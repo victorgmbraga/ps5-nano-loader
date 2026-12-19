@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ TOOLS = os.path.join(ROOT, "tools")
 LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
 sys.path.insert(0, TOOLS)
 
+import check_updates
 import gen_version
 import profile_config
 
@@ -290,7 +292,63 @@ def main():
             "duplicate port between two profiles",
         )
 
-    print("Profile checks passed: validation, upstream isolation, custom shortcut staging and collision guards.")
+        # 4. PNG icon validation (512x512, 8-bit RGB/RGBA, non-interlaced)
+        def write_png(name, w, h, bit_depth, color_type, interlace=0):
+            p = os.path.join(tmp, name)
+            ihdr = struct.pack(">IIBBBBB", w, h, bit_depth, color_type, 0, 0, interlace)
+            with open(p, "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s", 13, b"IHDR") + ihdr + b"\x00\x00\x00\x00")
+            return p
+
+        good_rgba = write_png("good_rgba.png", 512, 512, 8, 6, 0)
+        good_rgb = write_png("good_rgb.png", 512, 512, 8, 2, 0)
+        profile_config.validate_png_icon(good_rgba)
+        profile_config.validate_png_icon(good_rgb)
+
+        bad_size = write_png("bad_size.png", 256, 256, 8, 6, 0)
+        bad_pal = write_png("bad_pal.png", 512, 512, 4, 3, 0)
+        bad_interlaced = write_png("bad_interlaced.png", 512, 512, 8, 6, 1)
+        expect_profile_error(lambda: profile_config.validate_png_icon(bad_size), "wrong PNG dimensions")
+        expect_profile_error(lambda: profile_config.validate_png_icon(bad_pal), "4-bit paletted PNG")
+        expect_profile_error(lambda: profile_config.validate_png_icon(bad_interlaced), "interlaced PNG")
+
+        # 5. Update checker matching logic (exact asset, date-stamped fallback, markdown)
+        mock_releases = [
+            {
+                "tag_name": "v2.0",
+                "draft": True,
+                "html_url": "https://example.invalid/draft",
+                "assets": [{"name": "kstuff.elf", "digest": "sha256:" + "a" * 64}],
+            },
+            {
+                "tag_name": default["payload"]["tag"],
+                "draft": False,
+                "html_url": "https://example.invalid/current",
+                "published_at": "2026-12-16T00:00:00Z",
+                "assets": [{"name": default["payload"]["asset"], "digest": "sha256:" + default["payload"]["sha256"]}],
+            },
+        ]
+        res_same = check_updates.compare_profile_release(default, mock_releases)
+        require(res_same["update_available"] is False and res_same["status"] == "up-to-date", "expected up-to-date")
+
+        mock_dated = [
+            {
+                "tag_name": "v2026.12.31-all8-13-pro",
+                "draft": False,
+                "html_url": "https://example.invalid/new-linux",
+                "published_at": "2026-12-31T00:00:00Z",
+                "assets": [
+                    {"name": "SHA256SUMS"},
+                    {"name": "ps5-linux-loader-all8-13-pro-20261231.elf", "digest": "sha256:" + "b" * 64},
+                ],
+            }
+        ]
+        res_new = check_updates.compare_profile_release(linux, mock_dated)
+        require(res_new["update_available"] is True and res_new["latest_tag"] == "v2026.12.31-all8-13-pro", "expected update detected")
+        md = check_updates.format_markdown([res_same, res_new])
+        require("Up to date" in md and "Update available" in md, "unexpected markdown output")
+
+    print("Profile checks passed: validation, PNG icons, update checker, upstream isolation, custom shortcut staging and collision guards.")
 
 
 if __name__ == "__main__":

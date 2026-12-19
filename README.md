@@ -124,15 +124,24 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 }
 ```
 
-For a local ELF inside the repository, replace `repo`/`tag`/`asset` with `"path": "local/my-payload.elf"` (with optional `"sha256"`). Avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, `kstuff-ng` `WKKS00001`/`18182`, or `pswloader` `WKPW00001`/`18183`.
+For a local ELF inside the repository, replace `repo`/`tag`/`asset` with `"path": "local/my-payload.elf"` (with optional `"sha256"`). Avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, `kstuff-ng` `WKKS00001`/`18182`, `pswloader` `WKPW00001`/`18183`, `ps5-linux` `WKLN00001`/`18184`, or `elfldr` `WKEL00001`/`18185`.
 
-Then build the installer for that profile:
+Then build the installer for that profile (supports both Docker and rootless Podman):
 
 ```sh
 PROFILE=ftpsrv ./build_release.sh
 ```
 
-> Note: do not launch two WebKit shortcuts back-to-back in the same boot, as running the kernel exploit twice in one session is less stable. Also, if an installer triggers its automatic one-shot cache self-heal on a corrupted download, it clears the current user's browser AppCache across all WebKit shortcuts.
+Check whether newer upstream releases exist for pinned profiles with:
+
+```sh
+python3 tools/check_updates.py
+```
+
+> Notes:
+> - Do **not** run `PS5 Linux` or `PSWloader` in the same boot after `kstuff-ng` — always launch OS loaders from a clean reboot. (`ELF Loader` and `kstuff-ng` can coexist in the same boot; launching `ELF Loader` first is recommended.)
+> - Each shortcut's launcher closes the WebKit browser before spawning its payload and applies a signature-based `SceShellCore` RAM guard (`launcher/shellcore_guard.c`) against malformed `SERVICE_ID_ADDCONT_ADD_*` metadata.
+> - If an installer triggers its automatic one-shot cache self-heal on a corrupted download, it clears the current user's browser AppCache across all WebKit shortcuts.
 
 ## Credits
 
@@ -151,7 +160,7 @@ This tool is provided as-is for research and development purposes only. Use at y
 
 ## License
 
-This project is licensed under the GPL-3.0 License.
+This project is licensed under the GPL-3.0 License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled payload licenses and required notices (including the `PolyForm-Noncommercial-1.0.0` notice for `PSWloader`).
 
 ## Donate
 - [donate to PLK](DONATE.md)

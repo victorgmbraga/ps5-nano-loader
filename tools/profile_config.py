@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shlex
+import struct
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -64,6 +65,45 @@ def _parse_bool(value, field_name):
         if low in ("0", "false", "no", "off"):
             return False
     raise ProfileError(f"Invalid boolean for {field_name}: {value!r}")
+
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+PNG_COLOR_TYPES_ALLOWED = {2: "RGB", 6: "RGBA"}
+
+
+def validate_png_icon(icon_path):
+    """Verify a PNG icon meets PS5 homescreen icon0.png requirements:
+    512x512, 8-bit/channel RGB or RGBA, non-interlaced.
+    """
+    try:
+        with open(icon_path, "rb") as f:
+            header = f.read(29)
+    except OSError as exc:
+        raise ProfileError(f"Unable to read PNG icon {icon_path}: {exc}") from exc
+
+    if len(header) < 29 or header[:8] != PNG_MAGIC:
+        raise ProfileError(f"Icon {icon_path} is not a valid PNG file")
+
+    ihdr_len, chunk_type = struct.unpack(">I4s", header[8:16])
+    if chunk_type != b"IHDR" or ihdr_len != 13:
+        raise ProfileError(f"Icon {icon_path} has an invalid PNG IHDR chunk")
+
+    width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(
+        ">IIBBBBB", header[16:29]
+    )
+    if (width, height) != (512, 512):
+        raise ProfileError(
+            f"PNG icon {icon_path} must be 512x512 (got {width}x{height})"
+        )
+    if bit_depth != 8 or color_type not in PNG_COLOR_TYPES_ALLOWED:
+        raise ProfileError(
+            f"PNG icon {icon_path} must be 8-bit RGB or RGBA "
+            f"(got bit_depth={bit_depth}, color_type={color_type})"
+        )
+    if interlace != 0:
+        raise ProfileError(
+            f"PNG icon {icon_path} must be non-interlaced (got interlace={interlace})"
+        )
 
 
 def _check_display_text(value, field_name, max_len=48):
@@ -172,6 +212,8 @@ def load_profile(profile_spec=None, env=None):
     icon_path = _resolve_repo_path(icon_rel, base_dir)
     if not os.path.isfile(icon_path):
         raise ProfileError(f"Icon file not found: {icon_rel!r} (resolved to {icon_path})")
+    if icon_path.lower().endswith(".png"):
+        validate_png_icon(icon_path)
 
     payload_name = _check_display_text(
         env.get("PAYLOAD_NAME") or raw_payload.get("name") or app_name, "payload.name"

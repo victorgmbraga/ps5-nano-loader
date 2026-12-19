@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * Disposable launcher runner process spawned by bootstrap.c.
  *
@@ -47,9 +48,12 @@ static char* const payload_argv[] = {WKAL_PAYLOAD_PROCESS_NAME, 0};
 
 static void wait_for_browser_settle(void) {
   /* Give SceNKWebProcess time to unload/suspend after navigating home so
-   * kernel memory fragmentation from Wobkot/WebKit settles before kstuff-ng
-   * allocates its 4 MB M_NOWAIT pools. */
-  const int max_polls = 25; /* up to 2.5 s */
+   * kernel memory fragmentation from Wobkot/WebKit settles before heavy
+   * payloads (especially kstuff-ng's 4 MiB M_NOWAIT pools at core_main.c:125).
+   * Lightweight loaders like elfldr only need a brief pause. */
+  const int is_lightweight =
+      (strcmp(WKAL_PAYLOAD_PROCESS_NAME, "elfldr-boot.elf") == 0);
+  const int max_polls = is_lightweight ? 5 : 25; /* 0.5 s vs up to 2.5 s */
   int browser_exited = 0;
 
   for (int i = 0; i < max_polls; i++) {
@@ -60,7 +64,7 @@ static void wait_for_browser_settle(void) {
     usleep(100000);
   }
 
-  if (browser_exited) {
+  if (browser_exited && !is_lightweight) {
     /* Let kernel finish reclaiming freed WebKit pages. */
     usleep(500000);
   }
