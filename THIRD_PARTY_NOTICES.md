@@ -24,7 +24,7 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 - **License:** `GPL-3.0`
 
 ### `ps5-linux` (`profiles/ps5-linux.json`)
-- **Upstream & Corresponding Source:** [soniciso1/ps5-linux](https://github.com/soniciso1/ps5-linux) (`loader/` — derived from [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader))
+- **Upstream & Corresponding Source:** [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) (`loader/`, building [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader) `14276a7` with `0BSD`-licensed patches)
 - **License:** `GPL-3.0`
 - **Icon (`assets/ps5-linux-icon.png`):** Resized from the official `logo.webp` in [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader) (`GPL-3.0`).
 

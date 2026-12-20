@@ -75,8 +75,8 @@ def main():
     require(linux["port"] == 18184, f"unexpected port: {linux['port']}")
     require(linux["thread_name"] == "wkln.elf", f"unexpected thread_name: {linux['thread_name']}")
     require(linux["elf_prefix"] == "webkit-autoloader-ps5-linux", f"unexpected elf_prefix: {linux['elf_prefix']}")
-    require(linux["payload"]["repo"] == "soniciso1/ps5-linux", "unexpected ps5-linux repo")
-    require(linux["payload"]["asset"] == "ps5-linux-loader-all8-13-pro-20261203.elf", "unexpected ps5-linux asset")
+    require(linux["payload"]["repo"] == "VivaLaVent/ps5-bazzite-deck", "unexpected ps5-linux repo")
+    require(linux["payload"]["asset"] == "bazzite-bootc-loader-v3.5.14.elf", "unexpected ps5-linux asset")
 
     elfldr = profile_config.load_profile("elfldr", env={})
     require(elfldr["display_location"] is None, "elfldr should use default display_location")
@@ -370,20 +370,35 @@ def main():
         res_same = check_updates.compare_profile_release(default, mock_releases)
         require(res_same["update_available"] is False and res_same["status"] == "up-to-date", "expected up-to-date")
 
+        mock_reused = [
+            {
+                "tag_name": "v3.5.99",
+                "draft": False,
+                "html_url": "https://example.invalid/reused-linux",
+                "published_at": "2026-12-30T00:00:00Z",
+                "assets": [
+                    {"name": "bazzite-bootc-loader-v3.5.99.elf.sha256"},
+                    {"name": "bazzite-bootc-loader-v3.5.99.elf", "digest": "sha256:" + linux["payload"]["sha256"]},
+                ],
+            }
+        ]
+        res_reused = check_updates.compare_profile_release(linux, mock_reused)
+        require(res_reused["update_available"] is False and res_reused["status"] == "up-to-date", "identical binary across tags should be up-to-date")
+
         mock_dated = [
             {
-                "tag_name": "v2026.12.31-all8-13-pro",
+                "tag_name": "v3.6.0",
                 "draft": False,
                 "html_url": "https://example.invalid/new-linux",
                 "published_at": "2026-12-31T00:00:00Z",
                 "assets": [
-                    {"name": "SHA256SUMS"},
-                    {"name": "ps5-linux-loader-all8-13-pro-20261231.elf", "digest": "sha256:" + "b" * 64},
+                    {"name": "bazzite-bootc-loader-v3.6.0.elf.sha256"},
+                    {"name": "bazzite-bootc-loader-v3.6.0.elf", "digest": "sha256:" + "b" * 64},
                 ],
             }
         ]
         res_new = check_updates.compare_profile_release(linux, mock_dated)
-        require(res_new["update_available"] is True and res_new["latest_tag"] == "v2026.12.31-all8-13-pro", "expected update detected")
+        require(res_new["update_available"] is True and res_new["latest_tag"] == "v3.6.0", "expected update detected")
         md = check_updates.format_markdown([res_same, res_new])
         require("Up to date" in md and "Update available" in md, "unexpected markdown output")
 

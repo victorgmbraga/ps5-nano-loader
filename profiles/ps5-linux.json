@@ -9,10 +9,10 @@
   "payload": {
     "name": "PS5 Linux",
     "process_name": "ps5-linux.elf",
-    "repo": "soniciso1/ps5-linux",
-    "tag": "v2026.12.03-all8-13-pro",
-    "asset": "ps5-linux-loader-all8-13-pro-20261203.elf",
-    "sha256": "0557cd9bef5492891ea5b17229e59164cb60456b1e12aeecad498185e0fe7674",
+    "repo": "VivaLaVent/ps5-bazzite-deck",
+    "tag": "v3.5.14",
+    "asset": "bazzite-bootc-loader-v3.5.14.elf",
+    "sha256": "6bc225ba4c9943d3425fad66269d5fe8f3d57bd62a5ba365e37473dcb9e23e99",
     "deduplicate": true
   }
 }

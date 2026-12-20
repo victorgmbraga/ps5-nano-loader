@@ -97,7 +97,7 @@ a local preview. See [ARCHITECTURE.md](ARCHITECTURE.md).
 |---|---|---|---|---|
 | `kstuff-ng` *(default)* | `kstuff-ng` | `WKKS00001` | `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
 | `pswloader` | `PSWloader` | `WKPW00001` | `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE2.1` |
-| `ps5-linux` | `PS5 Linux` | `WKLN00001` | `18184` | [soniciso1/ps5-linux](https://github.com/soniciso1/ps5-linux) `v2026.12.03-all8-13-pro` |
+| `ps5-linux` | `PS5 Linux` | `WKLN00001` | `18184` | [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` (`ps5-linux-loader` `14276a7` + patches) |
 | `elfldr` | `ELF Loader` | `WKEL00001` | `18185` | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) `v0.28` (`0.0.0.0:9021`) |
 
 ### Creating additional payload shortcuts (profiles)

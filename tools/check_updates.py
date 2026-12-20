@@ -43,9 +43,9 @@ def _extract_sha256(asset):
 def select_release_asset(releases, expected_asset):
     """Pick the newest non-draft release containing the expected asset.
 
-    Matches the exact asset filename first; if a repo uses date-stamped ELF
-    names (e.g. ps5-linux-loader-all8-13-pro-YYYYMMDD.elf), falls back to a
-    release that contains exactly one .elf asset.
+    Matches the exact asset filename first; if a repo uses version- or
+    date-stamped ELF names (e.g. bazzite-bootc-loader-vX.Y.Z.elf), falls back
+    to a release that contains exactly one .elf asset.
     """
     for rel in releases:
         if rel.get("draft"):
@@ -85,8 +85,10 @@ def compare_profile_release(profile, releases):
     latest_sha256 = _extract_sha256(asset)
     same_tag = latest_tag == payload["tag"]
     same_asset = latest_asset == payload["asset"]
-    same_sha = (not latest_sha256) or (latest_sha256 == payload["sha256"].lower())
-    update_available = not (same_tag and same_asset and same_sha)
+    if latest_sha256:
+        update_available = latest_sha256 != payload["sha256"].lower()
+    else:
+        update_available = not (same_tag and same_asset)
 
     return {
         "profile": profile["id"],
