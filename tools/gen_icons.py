@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate PS5 homescreen icon assets from the active profile's icon.
 
-The default master SVG (assets/icon.svg) is a full-bleed sphere with no padding
-and no background, so it gets a dark background and ~10% padding added. Custom
-profile SVGs without the master <defs> layout are rendered directly, and
-pre-rendered PNG icons are copied as-is.
+The default master SVG (assets/icon.svg) uses rounded corners for README and
+favicon display, so its background rect is squared off to full-bleed when
+rendering the PS5 homescreen tile (which applies its own corner mask). Custom
+profile SVGs are rendered directly, and pre-rendered PNG icons are copied as-is.
 
 Outputs:
   assets/icon0.png                        PS5 homescreen icon (512x512)
@@ -25,45 +25,15 @@ from profile_config import load_profile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ICON0 = os.path.join(ROOT, "assets", "icon0.png")
 
-VIEWBOX = 1024
-ART_RADIUS = 510.04  # outermost extent of the master art (ring reaches y=1022.08)
-PAD_FRACTION = 0.1
-SCALE = (1.0 - 2.0 * PAD_FRACTION) * (VIEWBOX / 2.0) / ART_RADIUS
-TRANSLATE = VIEWBOX * (1.0 - SCALE) / 2.0
-
-BG_GRADIENT = """    <radialGradient id="wkalBg" cx="50%" cy="50%" r="75%">
-      <stop offset="0%" stop-color="#0e182b"/>
-      <stop offset="100%" stop-color="#060a13"/>
-    </radialGradient>"""
-
-
-def build_wrapper_svg(master_src):
-    """Master SVG re-wrapped with a dark background and ~10% padding."""
-    defs = re.search(r"<defs>(.*?)</defs>", master_src, re.S)
-    art = re.search(r"</defs>(.*?)</svg>", master_src, re.S)
-    if not defs or not art:
-        return None
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<svg xmlns="http://www.w3.org/2000/svg" '
-        'xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 {vb} {vb}">\n'
-        "  <defs>\n"
-        "{bg}\n"
-        "{defs}\n"
-        "  </defs>\n"
-        '  <rect width="{vb}" height="{vb}" fill="url(#wkalBg)"/>\n'
-        '  <g transform="translate({t} {t}) scale({s})">\n'
-        "{art}\n"
-        "  </g>\n"
-        "</svg>\n"
-    ).format(
-        vb=VIEWBOX,
-        bg=BG_GRADIENT,
-        defs=defs.group(1).strip(),
-        art=art.group(1).strip(),
-        t=round(TRANSLATE, 3),
-        s=round(SCALE, 6),
+def build_full_bleed_svg(master_src):
+    """Square off the master SVG background rect for full-bleed PS5 tiles."""
+    updated, count = re.subn(
+        r'(<rect\b[^>]*\bid="iconBg"[^>]*?)\s+rx="[^"]*"',
+        r"\1",
+        master_src,
+        count=1,
     )
+    return updated if count else None
 
 
 def rsvg_render(svg_path, size):
@@ -119,14 +89,14 @@ def main(argv=None):
     with open(source, "r", encoding="utf-8") as f:
         master_src = f.read()
 
-    wrapper = build_wrapper_svg(master_src) if os.path.abspath(source) == os.path.join(ROOT, "assets", "icon.svg") else None
+    full_bleed = build_full_bleed_svg(master_src) if os.path.abspath(source) == os.path.join(ROOT, "assets", "icon.svg") else None
     render = find_renderer()
 
     with tempfile.TemporaryDirectory(prefix="wkal-icon-") as tmp:
-        if wrapper is not None:
+        if full_bleed is not None:
             svg_to_render = os.path.join(tmp, "icon-bg.svg")
             with open(svg_to_render, "w", encoding="utf-8") as f:
-                f.write(wrapper)
+                f.write(full_bleed)
         else:
             svg_to_render = source
 
