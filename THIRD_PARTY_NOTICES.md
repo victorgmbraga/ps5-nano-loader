@@ -1,6 +1,6 @@
 # Third-Party Licenses & Notices
 
-This repository (`ps5-webkit-autoloader`) is licensed under the **GNU General Public License v3.0** (`GPL-3.0`); see [LICENSE](LICENSE).
+This repository (`ps5-nano-loader`) is licensed under the **GNU General Public License v3.0** (`GPL-3.0`); see [LICENSE](LICENSE).
 
 Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF payloads at build time and bundle them as standalone executables inside the generated installer ELFs (each spawned in its own separate process via `elfldr_spawn()`). Below are the licenses, copyright notices, and corresponding source locations for all third-party components used by this project.
 
@@ -41,7 +41,7 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 Required Notice: Copyright (c) 2026, the authors of PSWloader (https://github.com/mr-Native/PSWloader)
 ```
 
-> **Note:** `PSWloader.elf` is **not** licensed under GPL-3.0 and is restricted to **noncommercial use** under the PolyForm Noncommercial License 1.0.0. In the compiled `webkit-autoloader-pswloader_*.elf` release binary, `PSWloader.elf` is bundled unmodified as an independent executable aggregate spawned in a separate OS process, separate from the GPL-3.0 installer and launcher components.
+> **Note:** `PSWloader.elf` is **not** licensed under GPL-3.0 and is restricted to **noncommercial use** under the PolyForm Noncommercial License 1.0.0. In the compiled `nano-loader-pswloader_*.elf` release binary, `PSWloader.elf` is bundled unmodified as an independent executable aggregate spawned in a separate OS process, separate from the GPL-3.0 installer and launcher components.
 
 ## Trademarks & Icon Artwork
 

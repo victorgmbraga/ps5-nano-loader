@@ -34,7 +34,7 @@
     window.WKAL_CLOSE_BROWSER = closeBrowser;
 
     var config = window.WKAL_PAGE || {};
-    var appName = config.appName || 'WebKit Autoloader';
+    var appName = config.appName || 'PS5 Nano Loader';
     if (typeof document !== 'undefined' && config.version) {
       document.title = appName + ' v' + config.version +
         (config.buildTime ? ' (built ' + config.buildTime + ')' : '');

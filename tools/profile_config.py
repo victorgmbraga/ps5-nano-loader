@@ -226,7 +226,7 @@ def load_profile(profile_spec=None, env=None):
         )
 
     elf_prefix = str(
-        env.get("ELF_PREFIX") or raw.get("elf_prefix") or f"webkit-autoloader-{profile_id}"
+        env.get("ELF_PREFIX") or raw.get("elf_prefix") or f"nano-loader-{profile_id}"
     ).strip()
     if not RE_ELF_PREFIX.match(elf_prefix):
         raise ProfileError(f"Invalid elf_prefix {elf_prefix!r}")

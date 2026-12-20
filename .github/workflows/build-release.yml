@@ -99,7 +99,7 @@ jobs:
         with:
           context: third_party/ps5-webkit-remote-loader
           file: third_party/ps5-webkit-remote-loader/Dockerfile.sdk
-          tags: ps5-webkit-autoloader-sdk:latest
+          tags: ps5-nano-loader-sdk:latest
           load: true
           cache-from: type=gha,scope=ps5-sdk
           cache-to: type=gha,mode=max,scope=ps5-sdk

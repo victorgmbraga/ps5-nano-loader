@@ -4,7 +4,7 @@
   "title_id": "WKEL00001",
   "port": 18185,
   "thread_name": "wkel.elf",
-  "elf_prefix": "webkit-autoloader-elfldr",
+  "elf_prefix": "nano-loader-elfldr",
   "icon": "assets/icon.svg",
   "payload": {
     "name": "elfldr",

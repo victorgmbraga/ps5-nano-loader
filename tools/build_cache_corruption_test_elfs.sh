@@ -15,7 +15,7 @@
 # Usage from the repo root:
 #   bash tools/build_cache_corruption_test_elfs.sh
 # or inside the SDK container:
-#   docker run --rm -v "$(pwd)":/src -w /src ps5-webkit-autoloader-sdk \
+#   docker run --rm -v "$(pwd)":/src -w /src ps5-nano-loader-sdk \
 #       bash tools/build_cache_corruption_test_elfs.sh
 
 set -e
@@ -26,8 +26,8 @@ build() {
     if [ -x /opt/ps5-payload-sdk/bin/prospero-clang ]; then
         make clean all "SIMULATE=$mode"
     else
-        echo "  (no local SDK - building via Docker ps5-webkit-autoloader-sdk)"
-        docker run --rm -v "$(pwd)":/src -w /src ps5-webkit-autoloader-sdk \
+        echo "  (no local SDK - building via Docker ps5-nano-loader-sdk)"
+        docker run --rm -v "$(pwd)":/src -w /src ps5-nano-loader-sdk \
             make clean all "SIMULATE=$mode"
     fi
 }

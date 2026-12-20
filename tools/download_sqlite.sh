@@ -50,7 +50,7 @@ blob = None
 for attempt in range(5):
     try:
         req = urllib.request.Request(
-            SQLITE_URL, headers={"User-Agent": "ps5-webkit-autoloader-build"}
+            SQLITE_URL, headers={"User-Agent": "ps5-nano-loader-build"}
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
             blob = resp.read()

@@ -16,7 +16,7 @@ if [ -z "$BUILD_VERSION" ] || [ -z "$ELF_PREFIX" ]; then
 fi
 export BUILD_VERSION
 OUTPUT_ELF="${ELF_PREFIX}_v${BUILD_VERSION}.elf"
-IMAGE_NAME="ps5-webkit-autoloader-sdk"
+IMAGE_NAME="ps5-nano-loader-sdk"
 
 # Remove previous versioned outputs for this profile only, leaving other
 # profiles' installer ELFs untouched.

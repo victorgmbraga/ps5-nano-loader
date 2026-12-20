@@ -4,7 +4,7 @@
   "title_id": "WKPW00001",
   "port": 18183,
   "thread_name": "wkpw.elf",
-  "elf_prefix": "webkit-autoloader-pswloader",
+  "elf_prefix": "nano-loader-pswloader",
   "icon": "assets/pswloader-icon.png",
   "payload": {
     "name": "PSWloader",

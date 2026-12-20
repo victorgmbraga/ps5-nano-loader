@@ -4,7 +4,7 @@
   "title_id": "WKLN00001",
   "port": 18184,
   "thread_name": "wkln.elf",
-  "elf_prefix": "webkit-autoloader-ps5-linux",
+  "elf_prefix": "nano-loader-ps5-linux",
   "icon": "assets/ps5-linux-icon.png",
   "payload": {
     "name": "PS5 Linux",

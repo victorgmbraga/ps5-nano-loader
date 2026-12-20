@@ -14,6 +14,10 @@ All notable changes to this project will be documented in this file.
 * Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
 
 ### Changed
+* Renamed the project and repository to **PS5 Nano Loader** (`ps5-nano-loader`),
+  updating release installer ELF names to `nano-loader-<profile>_v*.elf` and
+  the SDK container image tag to `ps5-nano-loader-sdk` (existing PS5 Title IDs
+  and loopback AppCache ports remain unchanged).
 * Switched release versioning to an independent sequential counter (`v1`, `v2`,
   `v3`, ...) derived from pure-integer `v<N>` tags in `tools/gen_version.py`,
   decoupled from upstream `itsPLK/ps5-webkit-autoloader` semver numbers.

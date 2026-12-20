@@ -1,4 +1,4 @@
-# WebKit Autoloader architecture
+# PS5 Nano Loader architecture
 
 This repository installs an offline homescreen app and bundles a modular HTML
 page built by `third_party/ps5-webkit-remote-loader`. Remote-loader owns WebKit,

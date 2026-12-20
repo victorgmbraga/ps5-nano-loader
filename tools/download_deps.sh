@@ -98,7 +98,7 @@ def fetch(url, attempts=5):
     last = None
     for i in range(attempts):
         headers = {
-            "User-Agent": "ps5-webkit-autoloader-build",
+            "User-Agent": "ps5-nano-loader-build",
             "Accept-Encoding": "gzip",
         }
         if github_token and url.startswith("https://api.github.com/"):

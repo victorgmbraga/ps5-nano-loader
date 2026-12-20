@@ -4,7 +4,7 @@
   "title_id": "WKKS00001",
   "port": 18182,
   "thread_name": "wkks.elf",
-  "elf_prefix": "webkit-autoloader-kstuff-ng",
+  "elf_prefix": "nano-loader-kstuff-ng",
   "icon": "assets/kstuff-ng-icon.png",
   "display_location": 138,
   "sort_priority": 50,

@@ -24,7 +24,7 @@ def _fetch_releases(repo, token="", per_page=10):
     url = f"{GITHUB_API}/repos/{repo}/releases?per_page={per_page}"
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "ps5-webkit-autoloader-update-checker",
+        "User-Agent": "ps5-nano-loader-update-checker",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"

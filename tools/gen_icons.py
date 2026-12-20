@@ -9,7 +9,7 @@ pre-rendered PNG icons are copied as-is.
 Outputs:
   assets/icon0.png                        PS5 homescreen icon (512x512)
 
-Rendering: rsvg-convert when available (installed in the ps5-webkit-autoloader-sdk
+Rendering: rsvg-convert when available (installed in the ps5-nano-loader-sdk
 docker image), qlmanage as the built-in macOS fallback. Run via `make icons`.
 """
 import argparse
@@ -94,7 +94,7 @@ def find_renderer():
         return ql_render
     sys.exit(
         "Error: no SVG renderer found.\n"
-        "  Run the build inside the ps5-webkit-autoloader-sdk docker image "
+        "  Run the build inside the ps5-nano-loader-sdk docker image "
         "(has rsvg-convert),\n"
         "  or use macOS where qlmanage is available."
     )

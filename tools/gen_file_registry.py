@@ -94,7 +94,7 @@ def compress_entry(data):
     return comp, True
 
 
-def build_manifest(files, version, build_time, pointer_path, marker_path, app_name="WebKit Autoloader"):
+def build_manifest(files, version, build_time, pointer_path, marker_path, app_name="PS5 Nano Loader"):
     """Cache the app, the stable pointer, then the version marker.
 
     The autoloader is packaged as one modular Wobkot application directory.

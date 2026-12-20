@@ -1,7 +1,7 @@
 <p align="center">
  <img src="./assets/icon.svg" width="128" />
 </p>
-<h1 align="center">PS5 WebKit Autoloader</h1>
+<h1 align="center">PS5 Nano Loader</h1>
 &nbsp;
 <p align="center">Automatically loads the WebKit exploit and <b>kstuff-ng</b>.<br>Supports firmwares <b>3.00&ndash;13.60</b>.</p>
 
@@ -12,11 +12,11 @@
     <a href="https://github.com/itsPLK/ps5-lua-autoloader">Lua</a>
 </p>
 
-## Why WebKit Autoloader?
+## Why PS5 Nano Loader?
 
 WebKit exploits are usually loaded by pointing your PS5's DNS at some server hosted by someone on the internet. That means you're putting your trust in whoever runs that server — and if it goes down, changes, or disappears, your setup breaks.
 
-This autoloader does it differently:
+PS5 Nano Loader does it differently:
 
 - **Self-contained cache, no third-party DNS.** After a one-time install, all files are cached straight on your PS5. There is no external server to go down or change behind your back.
 - **One-time setup, then a homescreen shortcut.** Once it's installed, you don't need a PC or internet access — just launch **kstuff-ng** from the homescreen (note: Wobkot Relapse requires an active network interface/link, such as Wi-Fi or Ethernet, even without internet access; the Poops offline fallback was intentionally omitted for code simplicity).
@@ -35,7 +35,7 @@ This is a fork of [itsPLK/ps5-webkit-autoloader](https://github.com/itsPLK/ps5-w
 | **Homescreen identity** | `WebKit Autoloader` (`WKAL00001`, AppCache port `18181`) | Own identity per profile (default: `kstuff-ng`, `WKKS00001`, port `18182`) — coexists with upstream without overwriting it |
 | **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | One embedded payload per shortcut profile under `profiles/` (default: kstuff-ng `v1.05`, SHA-256 verified at build time) |
 | **First install** | Already jailbroken, or PC host (`webkit-autoloader-host.py`/`.exe` + DNS) | Already jailbroken only; the PC host path was removed |
-| **Release assets** | Installer ELF + PC host | Installer ELF only (`webkit-autoloader-<profile>_v*.elf`) |
+| **Release assets** | Installer ELF + PC host | Installer ELF only (`nano-loader-<profile>_v*.elf`) |
 
 The installer is also hardened:
 
@@ -51,7 +51,7 @@ If you need Payload Manager, `autoload.txt`, or a first install without an exist
 
 You need an existing jailbreak to send the installer ELF.
 
-1. Download `webkit-autoloader-kstuff-ng_vN.elf` from the [Releases](https://github.com/victorgmbraga/ps5-webkit-autoloader/releases) page.
+1. Download `nano-loader-kstuff-ng_vN.elf` from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
 2. Send it to your PS5 with your existing payload loader (for example `elfldr`).
 3. The installer opens the browser to cache the homescreen page, creates the **kstuff-ng** app (`WKKS00001`), and exits.
 4. **Reboot once**, then launch **kstuff-ng** from the homescreen.
@@ -63,9 +63,9 @@ After the one-time install, just launch **kstuff-ng** from the homescreen. It ru
 ## Additional Info
 
 <Details>
-<Summary><i>How to update the autoloader?</i></Summary>
+<Summary><i>How to update?</i></Summary>
 
-The autoloader content is cached on the console, so updating is exactly the same as the initial install. Simply follow the **[Setup Instructions](#setup-instructions)** using the new release files.
+The shortcut content is cached on the console, so updating is exactly the same as the initial install. Simply follow the **[Setup Instructions](#setup-instructions)** using the new release files.
 
 The latest installer payload will re-create the homescreen app and refresh the cached page for you.
 </Details>

@@ -1,5 +1,5 @@
 /*
- * WebKit Autoloader Installer - Main Entry Point
+ * PS5 Nano Loader Installer - Main Entry Point
  *
  * This is a native PS5 ELF that starts a temporary HTTP server, opens the
  * browser to cache a page (or set of pages), installs the homescreen shortcut
