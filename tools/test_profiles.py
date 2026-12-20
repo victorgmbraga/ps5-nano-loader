@@ -402,6 +402,45 @@ def main():
         md = check_updates.format_markdown([res_same, res_new])
         require("Up to date" in md and "Update available" in md, "unexpected markdown output")
 
+        # Independent sequential versioning (v1, v2, v3, ... ignoring upstream semver tags)
+        upstream_only = ["v0.8.4", "v0.9.0", "v0.9.1-17064f8", "v0.9.1-pre-8736bec", "v1-pre-abc1234", "vpswloader-2"]
+        require(gen_version.parse_sequential_tags(upstream_only) == [], "upstream/non-integer tags must be ignored")
+        require(gen_version.resolve_base_version(all_tags=upstream_only, head_tags=[], dirty=False) == "1", "first fork version must be 1")
+
+        # Numeric sorting: v10 > v9 -> next is 11
+        seq_tags = upstream_only + ["v1", "v2", "v9", "v10"]
+        require(gen_version.parse_sequential_tags(seq_tags) == [1, 2, 9, 10], "numeric tag parsing failed")
+        require(gen_version.resolve_base_version(all_tags=seq_tags, head_tags=[], dirty=False) == "11", "next version after v10 must be 11")
+
+        # Clean checkout already tagged v10 reproduces v10; dirty checkout advances to 11
+        require(gen_version.resolve_base_version(all_tags=seq_tags, head_tags=["v10"], dirty=False) == "10", "clean tagged HEAD must keep its v<N>")
+        require(gen_version.resolve_base_version(all_tags=seq_tags, head_tags=["v10"], dirty=True) == "11", "dirty tagged HEAD must advance to next N")
+
+        stable_clean = gen_version.get_version_info(
+            build_type="stable", env={}, all_tags=["v1", "v2"], head_tags=[], git_hash="abc1234", dirty=False
+        )
+        require(stable_clean["base"] == "3" and stable_clean["full"] == "3", f"unexpected stable version: {stable_clean}")
+
+        stable_dirty = gen_version.get_version_info(
+            build_type="stable", env={}, all_tags=["v1", "v2"], head_tags=[], git_hash="abc1234", dirty=True
+        )
+        require(stable_dirty["full"].startswith("3-dirty-"), f"unexpected dirty stable version: {stable_dirty}")
+
+        dev_clean = gen_version.get_version_info(
+            build_type="dev", env={}, all_tags=["v1", "v2"], head_tags=[], git_hash="abc1234", dirty=False
+        )
+        require(dev_clean["full"] == "3-dev-abc1234", f"unexpected dev version: {dev_clean}")
+
+        pre_clean = gen_version.get_version_info(
+            build_type="pre-release", env={}, all_tags=["v1", "v2"], head_tags=[], git_hash="abc1234", dirty=False
+        )
+        require(pre_clean["full"] == "3-pre-abc1234", f"unexpected pre-release version: {pre_clean}")
+
+        custom_ver = gen_version.get_version_info(
+            build_type="stable", env={"CUSTOM_VERSION": "cache-test"}, all_tags=["v1"], head_tags=[], git_hash="abc1234", dirty=False
+        )
+        require(custom_ver["full"] == "2-cache-test", f"unexpected custom version: {custom_ver}")
+
     print("Profile checks passed: validation, PNG icons, update checker, upstream isolation, custom shortcut staging and collision guards.")
 
 

@@ -14,6 +14,9 @@ All notable changes to this project will be documented in this file.
 * Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
 
 ### Changed
+* Switched release versioning to an independent sequential counter (`v1`, `v2`,
+  `v3`, ...) derived from pure-integer `v<N>` tags in `tools/gen_version.py`,
+  decoupled from upstream `itsPLK/ps5-webkit-autoloader` semver numbers.
 * Give the default `kstuff-ng` shortcut its own PS5 identity (`kstuff-ng`,
   Title ID `WKKS00001`, AppCache port `18182`, installer thread `wkks.elf`) so
   it coexists side by side with the upstream `WebKit Autoloader` (`WKAL00001` /

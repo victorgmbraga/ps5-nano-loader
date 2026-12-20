@@ -51,7 +51,7 @@ If you need Payload Manager, `autoload.txt`, or a first install without an exist
 
 You need an existing jailbreak to send the installer ELF.
 
-1. Download `webkit-autoloader-kstuff-ng_vX.Y.Z-<sha>.elf` from the [Releases](https://github.com/victorgmbraga/ps5-webkit-autoloader/releases) page.
+1. Download `webkit-autoloader-kstuff-ng_vN.elf` from the [Releases](https://github.com/victorgmbraga/ps5-webkit-autoloader/releases) page.
 2. Send it to your PS5 with your existing payload loader (for example `elfldr`).
 3. The installer opens the browser to cache the homescreen page, creates the **kstuff-ng** app (`WKKS00001`), and exits.
 4. **Reboot once**, then launch **kstuff-ng** from the homescreen.

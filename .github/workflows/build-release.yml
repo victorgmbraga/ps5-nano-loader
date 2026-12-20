@@ -43,12 +43,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if ! grep -Eq '^#define[[:space:]]+WKAL_VERSION[[:space:]]+"[^"]+"' include/wkali.h; then
-            echo "Error: Could not find WKAL_VERSION in include/wkali.h"
+          full_version="$(python3 tools/gen_version.py --print)"
+          if [[ -z "$full_version" ]]; then
+            echo "Error: Could not compute version via tools/gen_version.py"
             exit 1
           fi
-
-          full_version="$(python3 tools/gen_version.py --print)"
           target="${TARGET_PROFILE:-all}"
 
           if [[ "$target" == "all" ]]; then

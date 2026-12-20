@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Compute the build version and generate include/wkali_version.h + assets/param.json.
 
-Version scheme (mirrors the ps5-bdjb-autoloader project):
+Independent sequential version scheme (decoupled from upstream semver):
 
-    dev:          <base>-<build_type>-<suffix>
-    stable:       <base>-<suffix>
-    pre-release:  <base>-pre-<suffix>
+    stable:       <N>                      (clean tree -> tag v1, v2, v3, ...)
+                  <N>-dirty-<timestamp>    (dirty tree)
+    dev:          <N>-dev-<hash|timestamp>
+    pre-release:  <N>-pre-<hash|timestamp>
+    custom:       <N>-<custom>             (when CUSTOM_VERSION is set)
 
-    e.g. 0.0.1-dev-abc1234           clean tree, dev build
-         0.0.1-dev-20260806123500    dirty tree — timestamp instead of hash
-         0.0.1-pre-abc1234           clean tree, pre-release build
-         0.0.1-abc1234               clean tree, stable build
+The sequential number <N> is derived automatically from existing pure-integer
+fork release tags (`v1`, `v2`, `v3`, ...), ignoring upstream semver tags such
+as `v0.9.1`:
+  - If the working tree is clean and HEAD already has a `v<N>` tag, <N> is that
+    tag's number (reproducible builds and duplicate-release protection).
+  - Otherwise, <N> is `max(existing v<N> tags, 0) + 1`.
 
-The base version comes from WKAL_VERSION in include/wkali.h. BUILD_TYPE is
-taken from the BUILD_TYPE environment variable (default: dev).
-
-When CUSTOM_VERSION is set, it is appended to the base version and takes
-precedence over the build type (e.g. CUSTOM_VERSION=cache-test -> 0.0.1-cache-test).
-The PS5 homescreen title uses the profile's app_name without the base version
+BUILD_TYPE is taken from the BUILD_TYPE environment variable (default: dev).
+The PS5 homescreen title uses the profile's app_name without the version
 (appending only CUSTOM_VERSION when set).
 
 Usage:
@@ -36,22 +36,10 @@ from profile_config import load_profile, sync_profile_header
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEADER = os.path.join(REPO, "include", "wkali_version.h")
-WKALI_H = os.path.join(REPO, "include", "wkali.h")
 PARAM_JSON = os.path.join(REPO, "assets", "param.json")
 PARAM_TEMPLATE = os.path.join(REPO, "assets", "param.json.template")
 
-
-def read_base_version():
-    """Read the base WKAL_VERSION from include/wkali.h."""
-    try:
-        with open(WKALI_H, encoding="utf-8") as f:
-            content = f.read()
-        m = re.search(r'#define\s+WKAL_VERSION\s+"([^"]+)"', content)
-        if m:
-            return m.group(1)
-    except OSError:
-        pass
-    return "0.0.0"
+SEQUENTIAL_TAG_RE = re.compile(r"^v([1-9][0-9]*)$")
 
 
 def git(*args):
@@ -64,19 +52,50 @@ def git(*args):
         return ""
 
 
-def get_version_info(build_type=None):
+def parse_sequential_tags(tags):
+    """Extract sorted integer release numbers from exact `v<N>` tags."""
+    nums = []
+    for tag in tags:
+        m = SEQUENTIAL_TAG_RE.match(tag.strip())
+        if m:
+            nums.append(int(m.group(1)))
+    return sorted(set(nums))
+
+
+def resolve_base_version(all_tags=None, head_tags=None, dirty=False):
+    """Return the sequential release number (`1`, `2`, `3`, ...) as a string."""
+    if all_tags is None:
+        all_tags = git("tag", "--list", "v*").splitlines()
+    if head_tags is None:
+        head_tags = git("tag", "--points-at", "HEAD", "--list", "v*").splitlines()
+
+    all_nums = parse_sequential_tags(all_tags)
+    head_nums = parse_sequential_tags(head_tags)
+
+    if not dirty and head_nums:
+        return str(max(head_nums))
+    return str((max(all_nums) if all_nums else 0) + 1)
+
+
+def get_version_info(build_type=None, env=None, all_tags=None, head_tags=None, git_hash=None, dirty=None):
     """Compute the version components. Returns a dict with 'full' being the
     version string to display everywhere."""
+    env_map = os.environ if env is None else env
     if build_type is None:
-        build_type = os.environ.get("BUILD_TYPE", "dev")
+        build_type = env_map.get("BUILD_TYPE", "dev")
     if build_type not in ("dev", "stable", "pre-release"):
         build_type = "dev"
 
-    base = read_base_version()
-    custom = os.environ.get("CUSTOM_VERSION", "").strip()
+    if git_hash is None:
+        git_hash = git("rev-parse", "--short", "HEAD")
+    if dirty is None:
+        dirty = bool(git("status", "--porcelain"))
+    else:
+        dirty = bool(dirty)
 
-    git_hash = git("rev-parse", "--short", "HEAD")
-    dirty = git("status", "--porcelain")
+    base = resolve_base_version(all_tags=all_tags, head_tags=head_tags, dirty=dirty)
+    custom = env_map.get("CUSTOM_VERSION", "").strip()
+
     suffix = git_hash or "unknown"
     if dirty:
         suffix = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
@@ -84,7 +103,7 @@ def get_version_info(build_type=None):
     if custom:
         full = f"{base}-{custom}"
     elif build_type == "stable":
-        full = f"{base}-{suffix}"
+        full = f"{base}-dirty-{suffix}" if dirty else base
     else:
         segment = "pre" if build_type == "pre-release" else "dev"
         full = f"{base}-{segment}-{suffix}"
@@ -93,9 +112,9 @@ def get_version_info(build_type=None):
         "base": base,
         "build_type": build_type,
         "suffix": suffix,
-        "full": os.environ.get("BUILD_VERSION") or full,
+        "full": env_map.get("BUILD_VERSION") or full,
         "git_hash": git_hash or "unknown",
-        "dirty": bool(dirty),
+        "dirty": dirty,
         "build_time": datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S UTC"
         ),
