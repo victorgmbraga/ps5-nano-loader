@@ -1,19 +1,13 @@
 <p align="center">
   <img src="./assets/icon.svg" width="128" />
 </p>
+
 <h1 align="center">PS5 Nano Loader</h1>
 
 <p align="center">
   Minimal, self-contained PS5 homescreen WebKit payload loaders.<br>
-  Supports firmwares <b>3.00&ndash;13.60</b> via Wobkot Relapse.
-</p>
-
-<p align="center">
-  Fork of <a href="https://github.com/itsPLK/ps5-webkit-autoloader">itsPLK/ps5-webkit-autoloader</a> &middot;
-  Other Autoloaders:
-  <a href="https://github.com/itsPLK/ps5-y2jb-autoloader">Y2JB</a> |
-  <a href="https://github.com/itsPLK/ps5-bdjb-autoloader">BD-JB</a> |
-  <a href="https://github.com/itsPLK/ps5-lua-autoloader">Lua</a>
+  Supports firmwares <b>3.00&ndash;13.60</b> via Wobkot Relapse.<br>
+  Fork of <a href="https://github.com/itsPLK/ps5-webkit-autoloader">itsPLK/ps5-webkit-autoloader</a>
 </p>
 
 ## Why PS5 Nano Loader?
@@ -190,8 +184,6 @@ The installer has a silent one-shot cache self-heal (`?retry=1` loop guard). If 
 Each profile in `profiles/*.json` pins an exact upstream release tag and SHA-256 digest, verified at build time before embedding into the one-shot launcher. Updating a bundled payload requires updating its profile and rebuilding the installer ELF (checked weekly in CI via `tools/check_updates.py`).
 </details>
 
----
-
 ## For Developers
 
 If you want to create or test standalone JavaScript WebKit payloads over the network (port `9027`), check out [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader), which this project builds on.
@@ -287,7 +279,3 @@ This tool is provided as-is for research and development purposes only. Use at y
 ## License
 
 This project is licensed under the GPL-3.0 License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled payload licenses and required notices (including the `PolyForm-Noncommercial-1.0.0` notice for `PSWloader`).
-
-## Donate
-
-- [Donate to itsPLK](DONATE.md)
