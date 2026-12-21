@@ -98,6 +98,15 @@ Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) are published on the [
       <sub><code>WKSV00001</code> &middot; <code>:18190</code></sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3">
+      <img src="./assets/nano-manager-icon.svg" width="64" alt="Nano Manager" /><br>
+      <b>Nano Manager</b> <sup><i>online installer &amp; updater shortcut</i></sup><br>
+      <sub>Built-in PS5 Nano Loader Manager (<code>127.0.0.1:18199</code>)</sub><br>
+      <sub>Install, batch-update &amp; uninstall shortcuts directly from the PS5 homescreen</sub><br>
+      <sub><code>WKMG00001</code> &middot; <code>:18191</code></sub>
+    </td>
+  </tr>
 </table>
 
 ### Choosing your `kstuff-ng` variant (`WKKS00001`)
@@ -126,6 +135,7 @@ All three `kstuff-ng` variants share the exact same PS5 identity (`WKKS00001`, A
 | `ps5-smbd` | `nano-loader-ps5-smbd_vN.elf` | **SMB Server** | Media tab | `WKSM00001` / `18188` |
 | `web-file-manager` | `nano-loader-web-file-manager_vN.elf` | **File Manager** | Media tab | `WKFM00001` / `18189` |
 | `ps5save` | `nano-loader-ps5save_vN.elf` | **PS5Save** | Media tab | `WKSV00001` / `18190` |
+| `nano-manager` | `nano-loader-nano-manager_vN.elf` | **Nano Manager** | Media tab | `WKMG00001` / `18191` |
 
 </details>
 
@@ -141,7 +151,7 @@ You need an existing jailbreak to send an installer ELF to your PS5.
 
 Send a single ELF to your PS5 to install, update, or uninstall any Nano Loader shortcut directly from the PS5 browser:
 
-1. Download `nano-loader-manager_vN.elf` from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
+1. Download `nano-loader-manager_vN.elf` (run immediately) or `nano-loader-nano-manager_vN.elf` (installs the permanent **Nano Manager** homescreen shortcut `WKMG00001` in the **Media** tab so you can launch it anytime without a PC) from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
 2. Send it to your PS5 using your existing payload loader (for example `elfldr`).
 3. The PS5 browser opens **PS5 Nano Loader Manager** (`http://127.0.0.1:18199/`), fetches the latest release catalog (`manifest.json`) over verified HTTPS, and scans already-installed Nano Loader shortcuts under `/user/app/`:
    - **Install:** pick your `kstuff-ng` variant (`WKKS00001`) and/or any additional Media-tab shortcuts, then select **Install Selected**.
@@ -281,7 +291,7 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 - **Optional homescreen behavior:**
   - `"hide_after_launch": true` — hides the shortcut in `SceShellUI` RAM after a confirmed launch until reboot (override at build time with `HIDE_AFTER_LAUNCH=0`).
   - `"display_location": 138` and `"sort_priority": 50` — places the shortcut in the **Games** tab first slot (override at build time with `DISPLAY_LOCATION=0 SORT_PRIORITY=0` to keep the default **Media** tab).
-- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, Manager port `18199`, and the included profiles (`WKKS00001`/`18182`, `WKPW00001`/`18183`, `WKLN00001`/`18184`, `WKEL00001`/`18185`, `WKFT00001`/`18186`, `WKWS00001`/`18187`, `WKSM00001`/`18188`, `WKFM00001`/`18189`, `WKSV00001`/`18190`).
+- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, Manager HTTP port `18199`, and the included profiles (`WKKS00001`/`18182`, `WKPW00001`/`18183`, `WKLN00001`/`18184`, `WKEL00001`/`18185`, `WKFT00001`/`18186`, `WKWS00001`/`18187`, `WKSM00001`/`18188`, `WKFM00001`/`18189`, `WKSV00001`/`18190`, `WKMG00001`/`18191`).
 
 Then build your custom profile with:
 

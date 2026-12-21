@@ -317,6 +317,7 @@ static void test_installed_scan_and_planning(const char *tmpdir, const ManagerMa
     /* Known Title ID allow-list for uninstall */
     assert(manager_is_known_title_id(m, "WKKS00001") == 1);
     assert(manager_is_known_title_id(NULL, "WKSV00001") == 1);
+    assert(manager_is_known_title_id(NULL, "WKMG00001") == 1);
     assert(manager_is_known_title_id(m, "WKAL00001") == 0);
     assert(manager_is_known_title_id(m, "WKRL00001") == 0);
     assert(manager_is_known_title_id(m, "PPSA01234") == 0);

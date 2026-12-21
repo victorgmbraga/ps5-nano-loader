@@ -81,6 +81,8 @@ def test_release_manifest():
 
         require(by_id["kstuff-shadowmount"]["variant_of"] == "kstuff-ng", "variant_of missing for combo")
         require(by_id["ftpsrv"]["placement"] == "media", "ftpsrv placement must be media")
+        require(by_id["nano-manager"]["title_id"] == "WKMG00001", "nano-manager title_id mismatch")
+        require("v42" in by_id["nano-manager"]["summary"], f"unexpected nano-manager summary: {by_id['nano-manager']['summary']}")
 
         mgr = manifest.get("manager")
         require(mgr is not None, "manager entry missing")

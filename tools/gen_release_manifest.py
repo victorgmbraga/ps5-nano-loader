@@ -38,12 +38,15 @@ def sha256_file(path):
 
 def order_profiles(profiles):
     default_group = []
+    manager_group = []
     others = []
     for p in profiles:
         if p["id"] == DEFAULT_PROFILE:
             default_group.insert(0, p)
         elif p["variant_of"] == DEFAULT_PROFILE:
             default_group.append(p)
+        elif p["id"] == "nano-manager":
+            manager_group.append(p)
         else:
             others.append(p)
     if default_group and default_group[0]["id"] == DEFAULT_PROFILE:
@@ -51,10 +54,13 @@ def order_profiles(profiles):
     else:
         default_group.sort(key=lambda x: x["id"])
     others.sort(key=lambda x: x["id"])
-    return default_group + others
+    return default_group + manager_group + others
 
 
-def payload_summary(profile):
+def payload_summary(profile, version=None):
+    if profile["id"] == "nano-manager":
+        ver = f"v{version}" if version else "built-in"
+        return f"Online installer, updater & uninstaller ({ver})"
     parts = []
     for item in profile["payloads"]:
         tag = item.get("tag") or "local"
@@ -91,7 +97,7 @@ def build_manifest(assets_dir, version, tag, repo, profiles=None, generated_at=N
                 "thread_name": p["thread_name"],
                 "placement": placement,
                 "hide_after_launch": bool(p.get("hide_after_launch", False)),
-                "summary": payload_summary(p),
+                "summary": payload_summary(p, version=version),
                 "elf": elf_name,
                 "sha256": digest,
                 "size": size,

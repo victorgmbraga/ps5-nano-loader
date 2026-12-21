@@ -196,7 +196,7 @@ def _resolve_repo_path(path, base_dir):
     if os.path.isabs(path):
         return path
     repo_candidate = os.path.join(REPO, path)
-    if os.path.exists(repo_candidate):
+    if os.path.exists(repo_candidate) or os.path.abspath(base_dir) == os.path.abspath(PROFILES_DIR):
         return os.path.abspath(repo_candidate)
     return os.path.abspath(os.path.join(base_dir, path))
 

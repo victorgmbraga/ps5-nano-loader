@@ -16,6 +16,7 @@ LIBS := $(TARGET)/lib/libmicrohttpd.a -L$(TARGET)/lib -lpthread \
 COMMON_SRCS := $(filter-out $(INSTALLER_COMMON)/webkit_cleaner.c,$(INSTALLER_COMMON_SRCS))
 SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c src/browser_close.c $(COMMON_SRCS)
 ELF := installer.elf
+MANAGER_ELF := manager.elf
 
 # Active build profile (profiles/<name>.json or path to a JSON profile).
 PROFILE ?= kstuff-ng
@@ -104,10 +105,18 @@ assets/icon0.png: $(PROFILE_ICON) $(PROFILE_HEADER) tools/gen_icons.py
 payload-deps:
 	./tools/download_deps.sh
 
+ifeq ($(PROFILE_ID),nano-manager)
+$(PAYLOAD_DEPS_STAMP): $(MANAGER_ELF) $(PROFILE_FILE) tools/download_deps.sh
+	@mkdir -p $(dir $@) $(dir $(PAYLOAD_BIN))
+	cp $(MANAGER_ELF) $(PAYLOAD_BIN)
+	./tools/download_deps.sh
+	@touch $@
+else
 $(PAYLOAD_DEPS_STAMP): $(PROFILE_FILE) tools/download_deps.sh
 	@mkdir -p $(dir $@)
 	./tools/download_deps.sh
 	@touch $@
+endif
 
 $(PAYLOAD_BINS): $(PAYLOAD_DEPS_STAMP)
 	@test -s $@ || ./tools/download_deps.sh
@@ -150,7 +159,6 @@ $(ELF): registry icons $(EXTRA_ELF_OBJS) $(SRCS) $(wildcard include/*.h) $(wildc
 	$(STRIP) $@
 
 # Online Installer / Updater / Uninstaller Manager ELF (nano-loader-manager_v*.elf).
-MANAGER_ELF := manager.elf
 MANAGER_BUILD := build/manager
 MANAGER_HTML_H := $(MANAGER_BUILD)/assets_index_html.h
 MANAGER_CA_H := $(MANAGER_BUILD)/assets_cacert_pem.h
@@ -205,7 +213,7 @@ dev: page
 
 clean:
 	rm -rf $(STAGE) build/autoloader build/launcher $(MANAGER_BUILD)
-	rm -f $(ELF) $(MANAGER_ELF) $(REGISTRY) $(SQLITE_OBJ) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
+	rm -f $(ELF) $(MANAGER_ELF) build/deps/nano-manager/manager.elf build/deps/nano-manager/.deps.stamp $(REGISTRY) $(SQLITE_OBJ) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
 	      assets/param.json $(ICONS) frontend/installer-page/logo.svg $(PAYLOAD_LAUNCHER)
 
 .PHONY: all manager profile version version-header print-version test test-native icons payload-deps page registry dev clean

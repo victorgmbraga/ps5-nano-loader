@@ -491,7 +491,8 @@ static char *build_status_json(void) {
      * even when offline or before manifest loads). */
     static const char *const k_local_tids[] = {
         "WKKS00001", "WKPW00001", "WKLN00001", "WKEL00001",
-        "WKFT00001", "WKWS00001", "WKSM00001", "WKFM00001", "WKSV00001"
+        "WKFT00001", "WKWS00001", "WKSM00001", "WKFM00001",
+        "WKSV00001", "WKMG00001"
     };
     sb_appendf(&sb, ",\"local_installed\":[");
     size_t local_out = 0;

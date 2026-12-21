@@ -15,6 +15,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_MAP = {
     "icon": "assets/icon.svg",
+    "nano-manager": "assets/nano-manager-icon.svg",
     "kstuff-ng": "assets/kstuff-ng-icon.svg",
     "kstuff-shadowmount": "assets/kstuff-ng-icon.svg",
     "kstuff-shadowmount-nanodns": "assets/kstuff-ng-icon.svg",

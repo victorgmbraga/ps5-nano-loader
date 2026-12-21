@@ -16,13 +16,15 @@ All notable changes to this project will be documented in this file.
 * Added [FTP Server (`ftpsrv`)](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (`WKFT00001`, port `18186`), [Web Server (`websrv`)](https://github.com/ps5-payload-dev/websrv) `v0.34` (`WKWS00001`, port `18187`), [SMB Server (`ps5-smbd`)](https://github.com/Marice/ps5-smbd) `v0.3.0` (`WKSM00001`, port `18188`), [File Manager (`ps5-web-file-manager`)](https://github.com/owendswang/ps5-web-file-manager) `v1.17` (`WKFM00001`, port `18189`), and [PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (`WKSV00001`, port `18190`) profiles with custom SVG icons.
 
 ### Changed
-* Added **PS5 Nano Loader Manager** (`nano-loader-manager_v*.elf`) and release
-  `manifest.json` (`tools/gen_release_manifest.py`): an all-in-one on-console
-  online installer, batch updater, and uninstaller served on `127.0.0.1:18199`
-  using statically linked `libcurl` + `mbedTLS` + embedded Mozilla CA bundle
-  (built via root `Dockerfile.sdk`) with PS5 DNS fallback, SHA-256 verification,
-  `nano_meta.txt` install tracking (with legacy `param.json` fallback), and
-  variant-preserving batch updates.
+* Added **PS5 Nano Loader Manager** (`nano-loader-manager_v*.elf`), its
+  permanent homescreen shortcut profile **Nano Manager** (`profiles/nano-manager.json`,
+  `WKMG00001`, port `18191`, `nano-loader-nano-manager_v*.elf` with custom SVG
+  icon), and release `manifest.json` (`tools/gen_release_manifest.py`): an
+  all-in-one on-console online installer, batch updater, and uninstaller served
+  on `127.0.0.1:18199` using statically linked `libcurl` + `mbedTLS` + embedded
+  Mozilla CA bundle (built via root `Dockerfile.sdk`) with PS5 DNS fallback,
+  SHA-256 verification, `nano_meta.txt` install tracking (with legacy
+  `param.json` fallback), and variant-preserving batch updates.
 * Renamed the project and repository to **PS5 Nano Loader** (`ps5-nano-loader`),
   updating release installer ELF names to `nano-loader-<profile>_v*.elf` and
   the SDK container image tag to `ps5-nano-loader-sdk` (existing PS5 Title IDs

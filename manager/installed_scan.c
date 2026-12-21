@@ -20,6 +20,7 @@ static const char *const k_builtin_title_ids[] = {
     "WKSM00001", /* SMB Server */
     "WKFM00001", /* File Manager */
     "WKSV00001", /* PS5Save */
+    "WKMG00001", /* Nano Manager */
 };
 
 static void trim_crlf(char *s) {

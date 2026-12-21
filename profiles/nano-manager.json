@@ -1,0 +1,15 @@
+{
+  "id": "nano-manager",
+  "app_name": "Nano Manager",
+  "title_id": "WKMG00001",
+  "port": 18191,
+  "thread_name": "wkmn.elf",
+  "elf_prefix": "nano-loader-nano-manager",
+  "icon": "assets/nano-manager-icon.svg",
+  "payload": {
+    "name": "Nano Manager",
+    "process_name": "wkmg.elf",
+    "path": "build/deps/nano-manager/manager.elf",
+    "deduplicate": false
+  }
+}

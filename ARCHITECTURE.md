@@ -222,6 +222,13 @@ uninstaller (`nano-loader-manager_v*.elf`):
    against known Nano Loader Title IDs (rejecting retail/system/upstream IDs),
    calls `sceAppInstUtilAppUnInstall()`, and removes residual files under
    `/user/app/<title_id>` without following symlinks.
+6. **Homescreen Shortcut (`profiles/nano-manager.json`):** The `nano-manager`
+   profile (`WKMG00001`, AppCache port `18191`, thread `wkmn.elf`) automatically
+   builds `manager.elf` and embeds it raw-DEFLATE compressed into a standalone
+   Media-tab shortcut (`nano-loader-nano-manager_v*.elf`), allowing users to
+   open the Manager directly from a cold boot without a PC and even self-update
+   `WKMG00001` cleanly since its AppCache port (`18191`) and installer thread
+   (`wkmn.elf`) do not conflict with the running Manager (`18199` / `wkmg.elf`).
 
 ## Verification
 

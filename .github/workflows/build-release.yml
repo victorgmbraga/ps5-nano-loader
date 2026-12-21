@@ -126,6 +126,7 @@ jobs:
             build/deps/sqlite/sqlite3.c
             build/deps/sqlite/sqlite3.h
             !build/deps/*/*-launcher.elf
+            !build/deps/nano-manager/manager.elf
           key: payload-deps-${{ hashFiles('profiles/*.json', 'tools/download_sqlite.sh') }}
 
       - name: Build Installer ELFs

@@ -49,6 +49,7 @@ def main():
         "ps5-smbd",
         "web-file-manager",
         "ps5save",
+        "nano-manager",
     ):
         require(expected_id in checked_in_ids, f"{expected_id} profile missing")
 
@@ -159,6 +160,15 @@ def main():
     require(ps5save["elf_prefix"] == "nano-loader-ps5save", f"unexpected elf_prefix: {ps5save['elf_prefix']}")
     require(ps5save["payload"]["repo"] == "heni0xyz/PS5Save", "unexpected ps5save repo")
     require(ps5save["payload"]["asset"] == "backup.elf", "unexpected ps5save asset")
+
+    nm = profile_config.load_profile("nano-manager", env={})
+    require(nm["app_name"] == "Nano Manager", f"unexpected app_name: {nm['app_name']}")
+    require(nm["title_id"] == "WKMG00001" and nm["port"] == 18191, "unexpected nano-manager identity")
+    require(nm["thread_name"] == "wkmn.elf", f"unexpected thread_name: {nm['thread_name']}")
+    require(nm["elf_prefix"] == "nano-loader-nano-manager", f"unexpected elf_prefix: {nm['elf_prefix']}")
+    require(nm["payload"]["source"] == "local", "nano-manager must embed built manager.elf locally")
+    require(nm["payload"]["process_name"] == "wkmg.elf", "unexpected nano-manager process_name")
+    require(nm["payload"]["deduplicate"] is False, "nano-manager must allow manager self-replacement")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
     overridden = profile_config.load_profile(
