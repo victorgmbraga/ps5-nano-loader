@@ -18,7 +18,7 @@
       <feGaussianBlur stdDeviation="14"/>
     </filter>
   </defs>
-  <rect width="512" height="512" fill="url(#saveBg)"/>
+  <rect id="iconBg" width="512" height="512" rx="108" fill="url(#saveBg)"/>
   <!-- Save cartridge / disk chamfered glow -->
   <path d="M 104 128 C 104 106 122 88 144 88 L 336 88 L 408 160 L 408 384 C 408 406 390 424 368 424 L 144 424 C 122 424 104 406 104 384 Z" fill="none" stroke="#10b981" stroke-width="24" opacity="0.30" filter="url(#saveGlow)"/>
   <!-- Save cartridge / disk body -->

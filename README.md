@@ -32,19 +32,96 @@ PS5 Nano Loader installs lightweight, single-purpose homescreen shortcuts direct
 
 ## Included Shortcuts (Profiles)
 
-Pre-built installer ELFs for all included profiles are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
+Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) for all 9 profiles are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
 
-| Profile (`PROFILE=`) | Release ELF | Homescreen App | Placement | Title ID / Port | Bundled Payload |
-|---|---|---|---|---|---|
-| `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE3.1` |
-| `ps5-linux` | `nano-loader-ps5-linux_vN.elf` | **PS5 Linux** | Media tab | `WKLN00001` / `18184` | [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` (`ps5-linux-loader` `14276a7` + patches) |
-| `elfldr` | `nano-loader-elfldr_vN.elf` | **ELF Loader** | Media tab | `WKEL00001` / `18185` | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) `v0.28` (`0.0.0.0:9021`) |
-| `ftpsrv` | `nano-loader-ftpsrv_vN.elf` | **FTP Server** | Media tab | `WKFT00001` / `18186` | [ps5-payload-dev/ftpsrv](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (FTP on port `2121`) |
-| `websrv` | `nano-loader-websrv_vN.elf` | **Web Server** | Media tab | `WKWS00001` / `18187` | [ps5-payload-dev/websrv](https://github.com/ps5-payload-dev/websrv) `v0.34` (Homebrew web hub on port `8080`) |
-| `ps5-smbd` | `nano-loader-ps5-smbd_vN.elf` | **SMB Server** | Media tab | `WKSM00001` / `18188` | [Marice/ps5-smbd](https://github.com/Marice/ps5-smbd) `v0.3.0` (Windows SMB2/3 shares on port `445`, `ps5`/`ps5`) |
-| `web-file-manager` | `nano-loader-web-file-manager_vN.elf` | **File Manager** | Media tab | `WKFM00001` / `18189` | [owendswang/ps5-web-file-manager](https://github.com/owendswang/ps5-web-file-manager) `v1.17` (Web UI on port `8888`) |
-| `ps5save` | `nano-loader-ps5save_vN.elf` | **PS5Save** | Media tab | `WKSV00001` / `18190` | [heni0xyz/PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (USB save backup daemon via `/mnt/usb0/backup.conf`) |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./assets/kstuff-ng-icon.svg" width="64" alt="kstuff-ng" /><br>
+      <b>kstuff-ng</b> <sup><i>default</i></sup><br>
+      <sub><a href="https://github.com/EchoStretch/kstuff-ng">kstuff-ng</a> <code>v1.05</code></sub><br>
+      <sub>Games tab (1st slot, auto-hides)</sub><br>
+      <sub><code>WKKS00001</code> &middot; <code>:18182</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/pswloader-icon.svg" width="64" alt="PSWloader" /><br>
+      <b>PSWloader</b><br>
+      <sub><a href="https://github.com/mr-Native/PSWloader">PSWloader</a> <code>v1.4-PRE3.1</code></sub><br>
+      <sub>Windows UEFI bootloader</sub><br>
+      <sub><code>WKPW00001</code> &middot; <code>:18183</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/ps5-linux-icon.svg" width="64" alt="PS5 Linux" /><br>
+      <b>PS5 Linux</b><br>
+      <sub><a href="https://github.com/VivaLaVent/ps5-bazzite-deck">ps5-bazzite-deck</a> <code>v3.5.14</code></sub><br>
+      <sub>Linux kernel bootloader</sub><br>
+      <sub><code>WKLN00001</code> &middot; <code>:18184</code></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./assets/icon.svg" width="64" alt="ELF Loader" /><br>
+      <b>ELF Loader</b><br>
+      <sub><a href="https://github.com/ps5-payload-dev/elfldr">elfldr</a> <code>v0.28</code></sub><br>
+      <sub>Payload socket <code>:9021</code></sub><br>
+      <sub><code>WKEL00001</code> &middot; <code>:18185</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/ftpsrv-icon.svg" width="64" alt="FTP Server" /><br>
+      <b>FTP Server</b><br>
+      <sub><a href="https://github.com/ps5-payload-dev/ftpsrv">ftpsrv</a> <code>v0.23</code></sub><br>
+      <sub>FTP server <code>:2121</code></sub><br>
+      <sub><code>WKFT00001</code> &middot; <code>:18186</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/ps5-smbd-icon.svg" width="64" alt="SMB Server" /><br>
+      <b>SMB Server</b><br>
+      <sub><a href="https://github.com/Marice/ps5-smbd">ps5-smbd</a> <code>v0.3.0</code></sub><br>
+      <sub>SMB2/3 shares <code>:445</code> (<code>ps5</code>/<code>ps5</code>)</sub><br>
+      <sub><code>WKSM00001</code> &middot; <code>:18188</code></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./assets/websrv-icon.svg" width="64" alt="Web Server" /><br>
+      <b>Web Server</b><br>
+      <sub><a href="https://github.com/ps5-payload-dev/websrv">websrv</a> <code>v0.34</code></sub><br>
+      <sub>Homebrew web hub <code>:8080</code></sub><br>
+      <sub><code>WKWS00001</code> &middot; <code>:18187</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/web-file-manager-icon.svg" width="64" alt="File Manager" /><br>
+      <b>File Manager</b><br>
+      <sub><a href="https://github.com/owendswang/ps5-web-file-manager">ps5-web-file-manager</a> <code>v1.17</code></sub><br>
+      <sub>Web file manager <code>:8888</code></sub><br>
+      <sub><code>WKFM00001</code> &middot; <code>:18189</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/ps5save-icon.svg" width="64" alt="PS5Save" /><br>
+      <b>PS5Save</b><br>
+      <sub><a href="https://github.com/heni0xyz/PS5Save">PS5Save</a> <code>v4</code></sub><br>
+      <sub>USB save backup (<code>backup.conf</code>)</sub><br>
+      <sub><code>WKSV00001</code> &middot; <code>:18190</code></sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><i>Full profile &amp; release ELF reference</i></summary>
+
+| Profile (`PROFILE=`) | Release ELF | Homescreen App | Placement | Title ID / AppCache Port |
+|---|---|---|---|---|
+| `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
+| `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` |
+| `ps5-linux` | `nano-loader-ps5-linux_vN.elf` | **PS5 Linux** | Media tab | `WKLN00001` / `18184` |
+| `elfldr` | `nano-loader-elfldr_vN.elf` | **ELF Loader** | Media tab | `WKEL00001` / `18185` |
+| `ftpsrv` | `nano-loader-ftpsrv_vN.elf` | **FTP Server** | Media tab | `WKFT00001` / `18186` |
+| `websrv` | `nano-loader-websrv_vN.elf` | **Web Server** | Media tab | `WKWS00001` / `18187` |
+| `ps5-smbd` | `nano-loader-ps5-smbd_vN.elf` | **SMB Server** | Media tab | `WKSM00001` / `18188` |
+| `web-file-manager` | `nano-loader-web-file-manager_vN.elf` | **File Manager** | Media tab | `WKFM00001` / `18189` |
+| `ps5save` | `nano-loader-ps5save_vN.elf` | **PS5Save** | Media tab | `WKSV00001` / `18190` |
+
+</details>
 
 > **Compatibility note:**
 > - Do **not** launch **PS5 Linux** or **PSWloader** after **kstuff-ng** in the same boot — always launch OS loaders from a clean reboot.

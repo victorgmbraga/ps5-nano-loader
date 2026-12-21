@@ -18,7 +18,7 @@
       <feGaussianBlur stdDeviation="14"/>
     </filter>
   </defs>
-  <rect width="512" height="512" fill="url(#webBg)"/>
+  <rect id="iconBg" width="512" height="512" rx="108" fill="url(#webBg)"/>
   <circle cx="256" cy="256" r="168" fill="none" stroke="#14b8a6" stroke-width="24" opacity="0.28" filter="url(#webGlow)"/>
   <circle cx="256" cy="256" r="168" fill="#081526" stroke="url(#webRing)" stroke-width="18"/>
   <!-- Latitude & meridian lines -->

@@ -26,7 +26,6 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 ### `ps5-linux` (`profiles/ps5-linux.json`)
 - **Upstream & Corresponding Source:** [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) (`loader/`, building [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader) `14276a7` with `0BSD`-licensed patches)
 - **License:** `GPL-3.0`
-- **Icon (`assets/ps5-linux-icon.png`):** Resized from the official `logo.webp` in [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader) (`GPL-3.0`).
 
 ### `elfldr` (`profiles/elfldr.json`)
 - **Upstream & Corresponding Source:** [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) (pinned tag in `profiles/elfldr.json`)
@@ -63,7 +62,6 @@ Required Notice: Copyright (c) 2026, the authors of PSWloader (https://github.co
 
 > **Note:** `PSWloader.elf` is **not** licensed under GPL-3.0 and is restricted to **noncommercial use** under the PolyForm Noncommercial License 1.0.0. In the compiled `nano-loader-pswloader_*.elf` release binary, `PSWloader.elf` is bundled unmodified as an independent executable aggregate spawned in a separate OS process, separate from the GPL-3.0 installer and launcher components.
 
-## Trademarks & Icon Artwork
+## Trademarks
 
-- **`assets/pswloader-icon.png`** uses the Windows 11 emblem, which is a trademark and copyrighted artwork of **Microsoft Corporation**. This project is not affiliated with or endorsed by Microsoft Corporation.
-- **PlayStation** and **PS5** are registered trademarks of Sony Interactive Entertainment Inc.
+- **PlayStation** and **PS5** are registered trademarks of Sony Interactive Entertainment Inc. All profile SVG icons under `assets/` are original artwork created for this repository.

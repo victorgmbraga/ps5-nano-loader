@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Generate PS5 homescreen icon assets from the active profile's icon.
 
-The default master SVG (assets/icon.svg) uses rounded corners for README and
-favicon display, so its background rect is squared off to full-bleed when
-rendering the PS5 homescreen tile (which applies its own corner mask). Custom
-profile SVGs are rendered directly, and pre-rendered PNG icons are copied as-is.
+Profile SVGs using an `id="iconBg"` background rect with rounded corners (for
+README and favicon display) have their `rx` stripped automatically so the
+rendered PS5 homescreen tile is opaque and full-bleed (the PS5 UI applies its
+own corner mask). Custom SVGs without `id="iconBg"` are rendered directly, and
+pre-rendered PNG icons are copied as-is.
 
 Outputs:
   assets/icon0.png                        PS5 homescreen icon (512x512)
@@ -89,7 +90,7 @@ def main(argv=None):
     with open(source, "r", encoding="utf-8") as f:
         master_src = f.read()
 
-    full_bleed = build_full_bleed_svg(master_src) if os.path.abspath(source) == os.path.join(ROOT, "assets", "icon.svg") else None
+    full_bleed = build_full_bleed_svg(master_src)
     render = find_renderer()
 
     with tempfile.TemporaryDirectory(prefix="wkal-icon-") as tmp:

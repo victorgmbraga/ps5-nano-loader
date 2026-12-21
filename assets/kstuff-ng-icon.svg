@@ -22,7 +22,7 @@
       <feGaussianBlur stdDeviation="14"/>
     </filter>
   </defs>
-  <rect width="512" height="512" fill="url(#ksBg)"/>
+  <rect id="iconBg" width="512" height="512" rx="108" fill="url(#ksBg)"/>
   <!-- Unlocked shackle glow -->
   <path d="M 182 224 L 182 152 C 182 108 214 78 256 78 C 296 78 326 104 330 144" fill="none" stroke="#38e8ff" stroke-width="28" stroke-linecap="round" opacity="0.28" filter="url(#ksGlow)"/>
   <!-- Unlocked shackle -->

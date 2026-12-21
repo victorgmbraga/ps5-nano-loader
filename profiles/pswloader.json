@@ -5,7 +5,7 @@
   "port": 18183,
   "thread_name": "wkpw.elf",
   "elf_prefix": "nano-loader-pswloader",
-  "icon": "assets/pswloader-icon.png",
+  "icon": "assets/pswloader-icon.svg",
   "payload": {
     "name": "PSWloader",
     "process_name": "PSWloader.elf",

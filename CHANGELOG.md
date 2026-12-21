@@ -9,8 +9,8 @@ All notable changes to this project will be documented in this file.
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
 * Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
-* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE3.1` profile (`WKPW00001`, port `18183`) with custom icon.
-* Added [PS5 Linux](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` profile (`WKLN00001`, port `18184`, built from upstream `ps5-linux/ps5-linux-loader` `14276a7` + loader patches) with official PS5 Linux logo.
+* Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE3.1` profile (`WKPW00001`, port `18183`) with custom SVG icon.
+* Added [PS5 Linux](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` profile (`WKLN00001`, port `18184`, built from upstream `ps5-linux/ps5-linux-loader` `14276a7` + loader patches) with custom SVG icon.
 * Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
 * Added [FTP Server (`ftpsrv`)](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (`WKFT00001`, port `18186`), [Web Server (`websrv`)](https://github.com/ps5-payload-dev/websrv) `v0.34` (`WKWS00001`, port `18187`), [SMB Server (`ps5-smbd`)](https://github.com/Marice/ps5-smbd) `v0.3.0` (`WKSM00001`, port `18188`), [File Manager (`ps5-web-file-manager`)](https://github.com/owendswang/ps5-web-file-manager) `v1.17` (`WKFM00001`, port `18189`), and [PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (`WKSV00001`, port `18190`) profiles with custom SVG icons.
 

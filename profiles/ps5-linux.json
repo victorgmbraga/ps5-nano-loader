@@ -5,7 +5,7 @@
   "port": 18184,
   "thread_name": "wkln.elf",
   "elf_prefix": "nano-loader-ps5-linux",
-  "icon": "assets/ps5-linux-icon.png",
+  "icon": "assets/ps5-linux-icon.svg",
   "payload": {
     "name": "PS5 Linux",
     "process_name": "ps5-linux.elf",

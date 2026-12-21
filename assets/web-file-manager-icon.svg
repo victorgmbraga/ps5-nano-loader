@@ -18,7 +18,7 @@
       <feGaussianBlur stdDeviation="14"/>
     </filter>
   </defs>
-  <rect width="512" height="512" fill="url(#wfmBg)"/>
+  <rect id="iconBg" width="512" height="512" rx="108" fill="url(#wfmBg)"/>
   <!-- Outer folder glow -->
   <path d="M 86 154 C 86 132 104 114 126 114 L 214 114 L 250 152 L 386 152 C 408 152 426 170 426 192 L 426 368 C 426 390 408 408 386 408 L 126 408 C 104 408 86 390 86 368 Z" fill="none" stroke="#0ea5e9" stroke-width="24" opacity="0.32" filter="url(#wfmGlow)"/>
   <!-- Folder body -->
