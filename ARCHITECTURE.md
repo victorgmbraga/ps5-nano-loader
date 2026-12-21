@@ -40,12 +40,20 @@ The homescreen page runs `frontend/autoloader/app.js` directly:
    `runner.elf` closes the WebKit browser first via `libSceShellUIUtil.sprx`
    (`pshomeui:navigateToHome?bootCondition=psButton`), applies the
    signature-based `SceShellCore` service-ID whitespace guard in RAM, waits
-   briefly for WebKit/kernel memory pressure to settle, and then calls
-   `elfldr_spawn()` to start the active profile's embedded ELF payload
-   (default: `kstuff-ng`, with a single automatic retry if `kstuff.elf` exits
-   early during initial allocation). When `hide_after_launch` is enabled for
-   the active profile (true for `kstuff-ng`), and only after confirming the
-   payload stayed up, `runner.elf` installs a RAM-only `SceShellUI` SQL
+   briefly for WebKit/kernel memory pressure to settle, and then executes the
+   active profile's payload plan (`launcher/runner_plan.c`). Profiles may embed
+   either a single `"payload"` or an ordered `"payloads"` combo list (such as
+   `kstuff-ng` → `ShadowMountPlus` → `nanoDNS`). Each ELF is stored raw-DEFLATE
+   compressed inside `runner.elf` (keeping AppCache, WebKit heap, and
+   `SceRedisServer` mappings lean) and inflated one at a time via `puff()`
+   (`inflate.c`) right before `elfldr_spawn()`, then freed immediately. Each
+   step supports per-item deduplication, early-exit retry (default on
+   `kstuff.elf` to handle transient `core_main.c:125` allocation failures),
+   post-launch `delay_after_ms`, and `required` failure aborting so dependent
+   payloads never run if a prerequisite fails. When `hide_after_launch` is
+   enabled for the active profile (true for `kstuff-ng` and its combo
+   variants), and only after every required payload is confirmed up,
+   `runner.elf` installs a RAM-only `SceShellUI` SQL
    `BuildWhereClause` filter plus an in-RAM `AsyncStorageNativeImpl` guard
    (`launcher/shellui_hide.c`) that freezes `NPXS40002`'s
    `rnps-home-ui:query-cache:` fast-boot snapshot while hidden, then reloads

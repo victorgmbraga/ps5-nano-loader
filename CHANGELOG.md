@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
   - Updated Wobkot to [`728f988`](https://github.com/ufm42/wobkot/tree/728f988); Relapse now works fully offline.
 * Updated [ps5-elfldr](https://github.com/itsPLK/ps5-elfldr) to v0.28
 * Pinned [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) to `v1.05`.
+* Added combo `kstuff-ng` variants sharing the `WKKS00001` / `18182` Games-tab identity: `kstuff-shadowmount` (`kstuff-ng` `v1.05` + [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta12`) and `kstuff-shadowmount-nanodns` (`kstuff-ng` `v1.05` + `ShadowMountPlus` `1.7beta12` + [nanoDNS](https://github.com/drakmor/nanoDNS) `0.4`).
 * Added [PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE3.1` profile (`WKPW00001`, port `18183`) with custom SVG icon.
 * Added [PS5 Linux](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` profile (`WKLN00001`, port `18184`, built from upstream `ps5-linux/ps5-linux-loader` `14276a7` + loader patches) with custom SVG icon.
 * Added [ELF Loader](https://github.com/ps5-payload-dev/elfldr) `v0.28` profile (`WKEL00001`, port `18185`, listens on `0.0.0.0:9021`).
@@ -27,9 +28,11 @@ All notable changes to this project will be documented in this file.
   it coexists side by side with the upstream `WebKit Autoloader` (`WKAL00001` /
   `18181`) without overwriting it, and added a custom `kstuff-ng` icon.
 * Added build profiles (`profiles/*.json`, selected via `PROFILE=<name>`) to
-  build independent homescreen shortcuts for other embedded ELF payloads
-  (GitHub release or local ELF), each with its own Title ID, loopback port,
-  512x512 RGB/RGBA PNG or SVG icon, and one-shot launcher.
+  build independent homescreen shortcuts for single (`payload`) or sequential
+  combo (`payloads`) embedded ELF payloads (GitHub release or local ELF), with
+  optional `variant_of` identity sharing for mutually exclusive choices,
+  raw-DEFLATE payload storage inflated on demand inside `runner.elf` via
+  `puff()`, 512x512 RGB/RGBA PNG or SVG icons, and a one-shot launcher.
 * Split launcher execution into a minimal `SceRedisServer` bootstrapper
   (`launcher/bootstrap.c`) and a disposable `wkal-runner.elf` process
   (`launcher/runner.c`) that closes the browser first, waits for WebKit/kernel

@@ -19,8 +19,16 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 
 ## Embedded Profile Payloads (Downloaded at Build Time)
 
-### `kstuff-ng` (`profiles/kstuff-ng.json`)
-- **Upstream & Corresponding Source:** [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) (pinned tag in `profiles/kstuff-ng.json`)
+### `kstuff-ng` (`profiles/kstuff-ng.json`, also bundled in `kstuff-shadowmount` and `kstuff-shadowmount-nanodns`)
+- **Upstream & Corresponding Source:** [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) (pinned tag in `profiles/kstuff-ng*.json`)
+- **License:** `GPL-3.0`
+
+### `ShadowMountPlus` (`profiles/kstuff-shadowmount.json`, `profiles/kstuff-shadowmount-nanodns.json`)
+- **Upstream & Corresponding Source:** [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) (pinned tag in `profiles/kstuff-shadowmount*.json`)
+- **License:** `GPL-3.0`
+
+### `nanoDNS` (`profiles/kstuff-shadowmount-nanodns.json`)
+- **Upstream & Corresponding Source:** [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS) (pinned tag in `profiles/kstuff-shadowmount-nanodns.json`)
 - **License:** `GPL-3.0`
 
 ### `ps5-linux` (`profiles/ps5-linux.json`)

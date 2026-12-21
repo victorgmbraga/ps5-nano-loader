@@ -39,6 +39,8 @@ def main():
     checked_in_ids = {p["id"] for p in checked_in}
     for expected_id in (
         "kstuff-ng",
+        "kstuff-shadowmount",
+        "kstuff-shadowmount-nanodns",
         "pswloader",
         "ps5-linux",
         "elfldr",
@@ -61,6 +63,30 @@ def main():
     require(default["display_location"] == 138, f"unexpected display_location: {default['display_location']}")
     require(default["sort_priority"] == 50, f"unexpected sort_priority: {default['sort_priority']}")
     require(default["hide_after_launch"] is True, "kstuff-ng must enable hide_after_launch")
+    require(len(default["payloads"]) == 1, "kstuff-ng must have 1 payload")
+
+    ks_sm = profile_config.load_profile("kstuff-shadowmount", env={})
+    require(ks_sm["variant_of"] == "kstuff-ng", "kstuff-shadowmount must be a variant of kstuff-ng")
+    require(ks_sm["title_id"] == "WKKS00001" and ks_sm["port"] == 18182 and ks_sm["thread_name"] == "wkks.elf",
+            "kstuff-shadowmount must share kstuff-ng PS5 identity")
+    require(ks_sm["display_location"] == 138 and ks_sm["sort_priority"] == 50 and ks_sm["hide_after_launch"] is True,
+            "kstuff-shadowmount must inherit Games-tab placement and auto-hide")
+    require(ks_sm["elf_prefix"] == "nano-loader-kstuff-shadowmount", "unexpected kstuff-shadowmount elf_prefix")
+    require(len(ks_sm["payloads"]) == 2, f"expected 2 payloads, got {len(ks_sm['payloads'])}")
+    require(ks_sm["payloads"][0]["process_name"] == "kstuff.elf" and ks_sm["payloads"][0]["delay_after_ms"] == 1500,
+            "unexpected kstuff-ng step in kstuff-shadowmount")
+    require(ks_sm["payloads"][1]["repo"] == "drakmor/ShadowMountPlus" and ks_sm["payloads"][1]["asset"] == "shadowmountplus.elf",
+            "unexpected ShadowMountPlus step in kstuff-shadowmount")
+
+    ks_sm_dns = profile_config.load_profile("kstuff-shadowmount-nanodns", env={})
+    require(ks_sm_dns["variant_of"] == "kstuff-ng", "kstuff-shadowmount-nanodns must be a variant of kstuff-ng")
+    require(ks_sm_dns["title_id"] == "WKKS00001" and ks_sm_dns["port"] == 18182 and ks_sm_dns["thread_name"] == "wkks.elf",
+            "kstuff-shadowmount-nanodns must share kstuff-ng PS5 identity")
+    require(ks_sm_dns["display_location"] == 138 and ks_sm_dns["sort_priority"] == 50 and ks_sm_dns["hide_after_launch"] is True,
+            "kstuff-shadowmount-nanodns must inherit Games-tab placement and auto-hide")
+    require(len(ks_sm_dns["payloads"]) == 3, f"expected 3 payloads, got {len(ks_sm_dns['payloads'])}")
+    require(ks_sm_dns["payloads"][2]["repo"] == "drakmor/nanoDNS" and ks_sm_dns["payloads"][2]["asset"] == "nanodns.elf",
+            "unexpected nanoDNS step in kstuff-shadowmount-nanodns")
 
     psw = profile_config.load_profile("pswloader", env={})
     require(psw["display_location"] is None, "pswloader should use default display_location")
@@ -198,6 +224,8 @@ def main():
         with open(mk_path, encoding="utf-8") as f:
             mk_txt = f.read()
         require("PROFILE_ID := ftpsrv\n" in mk_txt, "PROFILE_ID missing in profile.mk")
+        require("PAYLOAD_BINS :=" in mk_txt, "PAYLOAD_BINS missing in profile.mk")
+        require("PAYLOAD_DEPS_STAMP :=" in mk_txt, "PAYLOAD_DEPS_STAMP missing in profile.mk")
         require("PAYLOAD_LAUNCHER_NAME := ftpsrv-launcher.elf\n" in mk_txt, "PAYLOAD_LAUNCHER_NAME missing in profile.mk")
         with open(header_path, encoding="utf-8") as f:
             hdr = f.read()
@@ -210,6 +238,7 @@ def main():
             '#define WKAL_PAYLOAD_NAME "ftpsrv"',
             '#define WKAL_PAYLOAD_PROCESS_NAME "ftpsrv.elf"',
             "#define WKAL_PAYLOAD_DEDUP 0",
+            "#define WKAL_PAYLOAD_COUNT 1",
             "#define WKAL_DISPLAY_LOCATION 0",
             "#define WKAL_SORT_PRIORITY 0",
             "#define WKAL_HIDE_AFTER_LAUNCH 0",
@@ -300,6 +329,87 @@ def main():
             manifest = f.read()
         require("# FTP & Tools '26 v0.9.1-test" in manifest, "custom app_name missing from AppCache manifest")
         require("/app/0.9.1-test/shared/ftpsrv-launcher.elf" in manifest, "custom launcher missing from manifest")
+
+        # 2b. Multi-payload combo profile + variant_of validation and download_deps.sh
+        payload2_bytes = b"\x7fELFdummy-second-payload"
+        payload2_sha = hashlib.sha256(payload2_bytes).hexdigest()
+        local_payload2 = os.path.join(tmp, "second.elf")
+        with open(local_payload2, "wb") as f:
+            f.write(payload2_bytes)
+
+        combo_profile_path = os.path.join(tmp, "combo.json")
+        combo_data = {
+            "id": "combo-test",
+            "variant_of": "ftpsrv",
+            "app_name": "Combo Test",
+            "title_id": "WKFT00001",
+            "port": 19183,
+            "thread_name": "wkft.elf",
+            "icon": "assets/icon.svg",
+            "payloads": [
+                {
+                    "name": "ftpsrv",
+                    "process_name": "ftpsrv.elf",
+                    "path": local_payload,
+                    "sha256": payload_sha,
+                    "delay_after_ms": 1200,
+                },
+                {
+                    "name": "second",
+                    "process_name": "second.elf",
+                    "path": local_payload2,
+                    "sha256": payload2_sha,
+                    "required": False,
+                },
+            ],
+        }
+        with open(combo_profile_path, "w", encoding="utf-8") as f:
+            json.dump(combo_data, f)
+
+        combo = profile_config.load_profile(combo_profile_path, env={})
+        require(len(combo["payloads"]) == 2, "expected 2 payloads in combo profile")
+        require(combo["payloads"][0]["delay_after_ms"] == 1200, "combo delay_after_ms mismatch")
+        require(combo["payloads"][1]["required"] is False, "combo required=False mismatch")
+        combo_hdr = profile_config.header_text(combo)
+        require("#define WKAL_PAYLOAD_COUNT 2\n" in combo_hdr, "WKAL_PAYLOAD_COUNT=2 missing")
+
+        combo_env = os.environ.copy()
+        combo_env["PROFILE"] = combo_profile_path
+        subprocess.run(["bash", os.path.join(TOOLS, "download_deps.sh")], cwd=ROOT, env=combo_env, check=True)
+
+        # Bad combo variants: both payload & payloads, duplicate process_name
+        bad_both = os.path.join(tmp, "bad_both.json")
+        with open(bad_both, "w", encoding="utf-8") as f:
+            json.dump({**combo_data, "payload": combo_data["payloads"][0]}, f)
+        expect_profile_error(lambda: profile_config.load_profile(bad_both, env={}), "both payload and payloads")
+
+        bad_dup_proc = os.path.join(tmp, "bad_dup_proc.json")
+        dup_combo = json.loads(json.dumps(combo_data))
+        dup_combo["payloads"][1]["process_name"] = "ftpsrv.elf"
+        with open(bad_dup_proc, "w", encoding="utf-8") as f:
+            json.dump(dup_combo, f)
+        expect_profile_error(lambda: profile_config.load_profile(bad_dup_proc, env={}), "duplicate combo process_name")
+
+        # variant_of directory checks: valid match passes, mismatched port/missing base fails
+        var_dir = os.path.join(tmp, "variants")
+        os.makedirs(var_dir)
+        with open(os.path.join(var_dir, "ftpsrv.json"), "w", encoding="utf-8") as f:
+            json.dump(custom_data, f)
+        with open(os.path.join(var_dir, "combo.json"), "w", encoding="utf-8") as f:
+            json.dump(combo_data, f)
+        require(len(profile_config.validate_all_profiles(var_dir)) == 2, "valid variant_of should pass")
+
+        bad_var_port = json.loads(json.dumps(combo_data))
+        bad_var_port["port"] = 19199
+        with open(os.path.join(var_dir, "combo.json"), "w", encoding="utf-8") as f:
+            json.dump(bad_var_port, f)
+        expect_profile_error(lambda: profile_config.validate_all_profiles(var_dir), "variant_of mismatched port")
+
+        bad_var_base = json.loads(json.dumps(combo_data))
+        bad_var_base["variant_of"] = "missing-base"
+        with open(os.path.join(var_dir, "combo.json"), "w", encoding="utf-8") as f:
+            json.dump(bad_var_base, f)
+        expect_profile_error(lambda: profile_config.validate_all_profiles(var_dir), "variant_of unknown base")
 
         # 3. Negative validation checks
         def write_variant(name, mutate):
@@ -464,6 +574,27 @@ def main():
             and res_wfm["latest_tag"] == "v1.18"
             and res_wfm["latest_asset"] == "web-file-mgr-v1.18.elf",
             f"multi-ELF versioned update detection failed: {res_wfm}",
+        )
+
+        # Multi-payload combo update report labels entries as "<profile>/<payload>"
+        mock_sm_rel = [
+            {
+                "tag_name": ks_sm["payloads"][1]["tag"],
+                "draft": False,
+                "html_url": "https://example.invalid/sm",
+                "published_at": "2026-11-08T00:00:00Z",
+                "assets": [
+                    {
+                        "name": ks_sm["payloads"][1]["asset"],
+                        "digest": "sha256:" + ks_sm["payloads"][1]["sha256"],
+                    }
+                ],
+            }
+        ]
+        res_sm = check_updates.compare_profile_release(ks_sm, mock_sm_rel, payload=ks_sm["payloads"][1])
+        require(
+            res_sm["profile"] == "kstuff-shadowmount/ShadowMountPlus" and res_sm["status"] == "up-to-date",
+            f"unexpected combo update check result: {res_sm}",
         )
 
         # Independent sequential versioning (v1, v2, v3, ... ignoring upstream semver tags)

@@ -26,13 +26,13 @@ PS5 Nano Loader installs lightweight, single-purpose homescreen shortcuts direct
 
 ## Included Shortcuts (Profiles)
 
-Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) for all 9 profiles are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
+Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
 
 <table>
   <tr>
     <td align="center" width="33%">
       <img src="./assets/kstuff-ng-icon.svg" width="64" alt="kstuff-ng" /><br>
-      <b>kstuff-ng</b> <sup><i>default</i></sup><br>
+      <b>kstuff-ng</b> <sup><i>default + combos</i></sup><br>
       <sub><a href="https://github.com/EchoStretch/kstuff-ng">kstuff-ng</a> <code>v1.05</code></sub><br>
       <sub>Games tab (1st slot, auto-hides)</sub><br>
       <sub><code>WKKS00001</code> &middot; <code>:18182</code></sub>
@@ -100,12 +100,24 @@ Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) for all 9 profiles are
   </tr>
 </table>
 
+### Choosing your `kstuff-ng` variant (`WKKS00001`)
+
+All three `kstuff-ng` variants share the exact same PS5 identity (`WKKS00001`, AppCache port `18182`, Games tab 1st slot, RAM-only auto-hide, and `kstuff-ng` icon). Pick **one** installer — installing another variant cleanly replaces the previous one:
+
+| Variant (`PROFILE=`) | Release ELF | Homescreen Label | Sequential Payloads |
+|---|---|---|---|
+| `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
+| `kstuff-shadowmount` | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta12` |
+| `kstuff-shadowmount-nanodns` | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta12` → [nanoDNS](https://github.com/drakmor/nanoDNS) `0.4` |
+
 <details>
 <summary><i>Full profile &amp; release ELF reference</i></summary>
 
 | Profile (`PROFILE=`) | Release ELF | Homescreen App | Placement | Title ID / AppCache Port |
 |---|---|---|---|---|
 | `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
+| `kstuff-shadowmount` *(variant)* | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
+| `kstuff-shadowmount-nanodns` *(variant)* | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
 | `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` |
 | `ps5-linux` | `nano-loader-ps5-linux_vN.elf` | **PS5 Linux** | Media tab | `WKLN00001` / `18184` |
 | `elfldr` | `nano-loader-elfldr_vN.elf` | **ELF Loader** | Media tab | `WKEL00001` / `18185` |
@@ -245,6 +257,8 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 ```
 
 - **Local ELF:** replace `repo`/`tag`/`asset` with `"path": "local/my-payload.elf"` (with optional `"sha256"`).
+- **Multi-payload combo profiles:** replace `"payload": { ... }` with `"payloads": [ { ... }, { ... } ]` (up to 8 sequential ELFs). Each entry is stored raw-DEFLATE compressed inside `runner.elf`, inflated one at a time via `puff()`, and supports per-item `"deduplicate"`, `"retry_on_early_exit"`, `"verify_ms"`, `"delay_after_ms"`, and `"required"` (a failed required step aborts dependent steps and skips `hide_after_launch`).
+- **Mutually exclusive variants (`"variant_of"`):** set `"variant_of": "kstuff-ng"` when a profile intentionally shares a base profile's exact `title_id`, `port`, and `thread_name` so users can choose one variant without colliding with independent shortcuts.
 - **Optional homescreen behavior:**
   - `"hide_after_launch": true` — hides the shortcut in `SceShellUI` RAM after a confirmed launch until reboot (override at build time with `HIDE_AFTER_LAUNCH=0`).
   - `"display_location": 138` and `"sort_priority": 50` — places the shortcut in the **Games** tab first slot (override at build time with `DISPLAY_LOCATION=0 SORT_PRIORITY=0` to keep the default **Media** tab).
@@ -263,6 +277,7 @@ PROFILE=klogsrv ./build_release.sh
 * **[soniciso1](https://github.com/soniciso1)**, **[ntfargo](https://github.com/ntfargo)** & contributors — [Relapse](https://github.com/soniciso1/relapse)
 * **[john-tornblom](https://github.com/john-tornblom)** — [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk), [elfldr](https://github.com/ps5-payload-dev/elfldr), [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), and [websrv](https://github.com/ps5-payload-dev/websrv)
 * **[EchoStretch](https://github.com/EchoStretch)** — [kstuff-ng](https://github.com/EchoStretch/kstuff-ng)
+* **[drakmor](https://github.com/drakmor)** — [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) and [nanoDNS](https://github.com/drakmor/nanoDNS)
 * **[mr-Native](https://github.com/mr-Native)** — [PSWloader](https://github.com/mr-Native/PSWloader)
 * **[ps5-linux](https://github.com/ps5-linux/ps5-linux-loader)** & **[VivaLaVent](https://github.com/VivaLaVent/ps5-bazzite-deck)** — PS5 Linux loader
 * **[Marice](https://github.com/Marice)** — [ps5-smbd](https://github.com/Marice/ps5-smbd)

@@ -86,13 +86,19 @@ def select_release_asset(releases, expected_asset):
     return None, None
 
 
-def compare_profile_release(profile, releases):
-    payload = profile["payload"]
+def compare_profile_release(profile, releases, payload=None):
+    payload = payload or profile["payload"]
+    label = (
+        f"{profile['id']}/{payload['name']}"
+        if len(profile.get("payloads") or []) > 1
+        else profile["id"]
+    )
     rel, asset = select_release_asset(releases, payload["asset"])
     if not rel or not asset:
         return {
-            "profile": profile["id"],
+            "profile": label,
             "app_name": profile["app_name"],
+            "payload_name": payload["name"],
             "repo": payload["repo"],
             "current_tag": payload["tag"],
             "current_asset": payload["asset"],
@@ -117,8 +123,9 @@ def compare_profile_release(profile, releases):
         update_available = not (same_tag and same_asset)
 
     return {
-        "profile": profile["id"],
+        "profile": label,
         "app_name": profile["app_name"],
+        "payload_name": payload["name"],
         "repo": payload["repo"],
         "current_tag": payload["tag"],
         "current_asset": payload["asset"],
@@ -168,31 +175,40 @@ def main(argv=None):
     profiles = validate_all_profiles()
     results = []
     errors = 0
+    release_cache = {}
 
     for profile in profiles:
-        payload = profile["payload"]
-        if payload["source"] != "github":
-            continue
-        try:
-            releases = _fetch_releases(payload["repo"], token=token)
-            results.append(compare_profile_release(profile, releases))
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            errors += 1
-            results.append({
-                "profile": profile["id"],
-                "app_name": profile["app_name"],
-                "repo": payload["repo"],
-                "current_tag": payload["tag"],
-                "current_asset": payload["asset"],
-                "current_sha256": payload["sha256"],
-                "latest_tag": None,
-                "latest_asset": None,
-                "latest_sha256": "",
-                "release_url": "",
-                "published_at": "",
-                "update_available": False,
-                "status": f"error: {exc}",
-            })
+        for payload in profile["payloads"]:
+            if payload["source"] != "github":
+                continue
+            repo = payload["repo"]
+            try:
+                if repo not in release_cache:
+                    release_cache[repo] = _fetch_releases(repo, token=token)
+                results.append(compare_profile_release(profile, release_cache[repo], payload=payload))
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                errors += 1
+                label = (
+                    f"{profile['id']}/{payload['name']}"
+                    if len(profile["payloads"]) > 1
+                    else profile["id"]
+                )
+                results.append({
+                    "profile": label,
+                    "app_name": profile["app_name"],
+                    "payload_name": payload["name"],
+                    "repo": repo,
+                    "current_tag": payload["tag"],
+                    "current_asset": payload["asset"],
+                    "current_sha256": payload["sha256"],
+                    "latest_tag": None,
+                    "latest_asset": None,
+                    "latest_sha256": "",
+                    "release_url": "",
+                    "published_at": "",
+                    "update_available": False,
+                    "status": f"error: {exc}",
+                })
 
     if args.json:
         print(json.dumps(results, indent=2))
@@ -202,7 +218,7 @@ def main(argv=None):
         for r in results:
             tag_info = f"{r['current_tag']} -> {r['latest_tag']}" if r["update_available"] else f"{r['current_tag']}"
             extra = f" sha256={r['latest_sha256']}" if r["update_available"] and r["latest_sha256"] else ""
-            print(f"{r['profile']:12s} {r['repo']:28s} {tag_info:34s} [{r['status']}]{extra}")
+            print(f"{r['profile']:34s} {r['repo']:30s} {tag_info:28s} [{r['status']}]{extra}")
 
     if errors:
         return 1

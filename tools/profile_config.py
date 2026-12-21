@@ -3,7 +3,13 @@
 
 Each profile in profiles/<id>.json defines a self-contained homescreen app:
 unique PS5 Title ID, unique loopback port (so its HTML5 AppCache does not
-overwrite other shortcuts), display name, icon, and embedded ELF payload.
+overwrite other shortcuts), display name, icon, and one or more embedded ELF
+payloads (`payload` for single-payload shortcuts or `payloads` for sequential
+combo shortcuts).
+
+Profiles may optionally declare `"variant_of": "<base_id>"` to share the exact
+PS5 homescreen identity (`title_id`, `port`, `thread_name`) of a base profile
+as mutually exclusive install choices (e.g. `kstuff-ng` vs `kstuff-ng` combos).
 
 Usage:
     profile_config.py --sync-header          # write include/wkali_profile.h if changed
@@ -28,6 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILES_DIR = os.path.join(REPO, "profiles")
 PROFILE_HEADER = os.path.join(REPO, "include", "wkali_profile.h")
 DEFAULT_PROFILE = "kstuff-ng"
+MAX_COMBO_PAYLOADS = 8
 
 # Reserved upstream identities that checked-in fork profiles must never collide with:
 # - itsPLK/ps5-webkit-autoloader: WKAL00001 on 127.0.0.1:18181
@@ -86,6 +93,22 @@ def _parse_optional_int(raw_val, env_val, field_name, min_val, max_val):
     if not (min_val <= parsed <= max_val):
         raise ProfileError(
             f"{field_name} out of range ({parsed}; expected {min_val}..{max_val})"
+        )
+    return parsed
+
+
+def _parse_nonneg_int(raw_val, default_val, field_name, max_val=30000):
+    if raw_val is None or raw_val == "":
+        return default_val
+    if isinstance(raw_val, bool):
+        raise ProfileError(f"Invalid integer for {field_name}: {raw_val!r}")
+    try:
+        parsed = int(raw_val)
+    except (TypeError, ValueError) as exc:
+        raise ProfileError(f"Invalid integer for {field_name}: {raw_val!r}") from exc
+    if not (0 <= parsed <= max_val):
+        raise ProfileError(
+            f"{field_name} out of range ({parsed}; expected 0..{max_val})"
         )
     return parsed
 
@@ -178,6 +201,131 @@ def _resolve_repo_path(path, base_dir):
     return os.path.abspath(os.path.join(base_dir, path))
 
 
+def _normalize_payload(raw_payload, idx, profile_id, app_name, deps_dir, base_dir, env, is_primary, used_dests):
+    if not isinstance(raw_payload, dict):
+        raise ProfileError(f"Profile {profile_id!r} payload[{idx}] must be a JSON object")
+
+    label = "payload" if is_primary else f"payloads[{idx}]"
+
+    payload_name = _check_display_text(
+        (env.get("PAYLOAD_NAME") if is_primary else None)
+        or raw_payload.get("name")
+        or (app_name if is_primary else ""),
+        f"{label}.name",
+    )
+    process_name = str(
+        (env.get("PAYLOAD_PROCESS_NAME") if is_primary else None)
+        or raw_payload.get("process_name", "")
+    ).strip()
+    if not RE_PROCESS_NAME.match(process_name):
+        raise ProfileError(
+            f"Invalid {label}.process_name {process_name!r}; expected 1..31 chars matching {RE_PROCESS_NAME.pattern}"
+        )
+
+    dedup_raw = (
+        env.get("PAYLOAD_DEDUP")
+        if is_primary and env.get("PAYLOAD_DEDUP") not in (None, "")
+        else raw_payload.get("deduplicate", True)
+    )
+    deduplicate = _parse_bool(dedup_raw, f"{label}.deduplicate")
+
+    default_retry = process_name == "kstuff.elf"
+    retry_raw = raw_payload.get("retry_on_early_exit", default_retry)
+    retry_on_early_exit = _parse_bool(retry_raw, f"{label}.retry_on_early_exit")
+
+    verify_ms = _parse_nonneg_int(
+        raw_payload.get("verify_ms"),
+        1500 if retry_on_early_exit else 0,
+        f"{label}.verify_ms",
+    )
+    delay_after_ms = _parse_nonneg_int(
+        raw_payload.get("delay_after_ms"),
+        0,
+        f"{label}.delay_after_ms",
+    )
+    required = _parse_bool(raw_payload.get("required", True), f"{label}.required")
+
+    # Payload source: local path (PAYLOAD_BIN or payload.path) OR GitHub release (repo + tag).
+    local_override = (env.get("PAYLOAD_BIN") or "").strip() if is_primary else ""
+    local_profile_path = str(raw_payload.get("path") or "").strip()
+    payload_path = local_override or local_profile_path
+
+    default_repo = str(raw_payload.get("repo") or "").strip()
+    default_tag = str(raw_payload.get("tag") or "").strip()
+    default_asset = str(raw_payload.get("asset") or process_name).strip()
+    default_sha256 = str(raw_payload.get("sha256") or "").strip().lower()
+
+    payload_repo = str((env.get("PAYLOAD_REPO") if is_primary else None) or default_repo).strip()
+    if is_primary and env.get("PAYLOAD_TAG"):
+        payload_tag = env["PAYLOAD_TAG"].strip()
+    elif is_primary and profile_id == "kstuff-ng" and env.get("KSTUFF_TAG"):
+        payload_tag = env["KSTUFF_TAG"].strip()
+    else:
+        payload_tag = default_tag
+
+    payload_asset = str((env.get("PAYLOAD_ASSET") if is_primary else None) or default_asset).strip()
+
+    explicit_sha = None
+    if is_primary and "PAYLOAD_SHA256" in env:
+        explicit_sha = env["PAYLOAD_SHA256"].strip().lower()
+    elif is_primary and profile_id == "kstuff-ng" and "KSTUFF_SHA256" in env:
+        explicit_sha = env["KSTUFF_SHA256"].strip().lower()
+
+    if explicit_sha is not None:
+        payload_sha256 = explicit_sha
+    elif local_override:
+        payload_sha256 = ""
+    elif not payload_path and (payload_repo != default_repo or payload_tag != default_tag or payload_asset != default_asset):
+        payload_sha256 = ""
+    else:
+        payload_sha256 = default_sha256
+
+    if payload_sha256 and not RE_SHA256.match(payload_sha256):
+        raise ProfileError(f"Invalid {label} sha256 {payload_sha256!r}; expected 64 hex characters")
+
+    if payload_path:
+        resolved_local = _resolve_repo_path(payload_path, base_dir)
+        payload_source = "local"
+        payload_dest = resolved_local
+        payload_repo = ""
+        payload_tag = ""
+        payload_asset = os.path.basename(resolved_local)
+    else:
+        if not payload_repo or not payload_tag:
+            raise ProfileError(
+                f"Profile {profile_id!r} {label} must define either 'path' or both 'repo' and 'tag'"
+            )
+        if not RE_REPO.match(payload_repo):
+            raise ProfileError(f"Invalid {label}.repo {payload_repo!r}; expected 'owner/repo'")
+        if RE_CONTROL.search(payload_tag) or " " in payload_tag:
+            raise ProfileError(f"Invalid {label}.tag {payload_tag!r}")
+        if not payload_asset or "/" in payload_asset or "\\" in payload_asset or payload_asset in (".", ".."):
+            raise ProfileError(f"Invalid {label}.asset {payload_asset!r}")
+        payload_source = "github"
+        dest_name = payload_asset
+        candidate_dest = os.path.join(deps_dir, dest_name)
+        if candidate_dest in used_dests:
+            candidate_dest = os.path.join(deps_dir, f"{idx}_{dest_name}")
+        payload_dest = candidate_dest
+
+    used_dests.add(payload_dest)
+    return {
+        "name": payload_name,
+        "process_name": process_name,
+        "deduplicate": deduplicate,
+        "retry_on_early_exit": retry_on_early_exit,
+        "verify_ms": verify_ms,
+        "delay_after_ms": delay_after_ms,
+        "required": required,
+        "source": payload_source,
+        "repo": payload_repo,
+        "tag": payload_tag,
+        "asset": payload_asset,
+        "sha256": payload_sha256,
+        "dest": payload_dest,
+    }
+
+
 def load_profile(profile_spec=None, env=None):
     """Load, apply env overrides, validate, and normalize a build profile."""
     env = os.environ if env is None else env
@@ -193,15 +341,35 @@ def load_profile(profile_spec=None, env=None):
     if not isinstance(raw, dict):
         raise ProfileError(f"Profile {source_path} must be a JSON object")
 
-    raw_payload = raw.get("payload")
-    if not isinstance(raw_payload, dict):
-        raise ProfileError(f"Profile {source_path} must contain a 'payload' object")
+    has_single = "payload" in raw
+    has_multi = "payloads" in raw
+    if has_single and has_multi:
+        raise ProfileError(f"Profile {source_path} must define either 'payload' or 'payloads', not both")
+    if has_multi:
+        raw_payloads = raw.get("payloads")
+        if not isinstance(raw_payloads, list) or not (1 <= len(raw_payloads) <= MAX_COMBO_PAYLOADS):
+            raise ProfileError(
+                f"Profile {source_path} 'payloads' must be a list of 1..{MAX_COMBO_PAYLOADS} objects"
+            )
+    elif has_single:
+        if not isinstance(raw.get("payload"), dict):
+            raise ProfileError(f"Profile {source_path} 'payload' must be a JSON object")
+        raw_payloads = [raw["payload"]]
+    else:
+        raise ProfileError(f"Profile {source_path} must contain 'payload' or 'payloads'")
 
     profile_id = str(raw.get("id") or os.path.splitext(os.path.basename(source_path))[0]).strip()
     if not RE_ID.match(profile_id):
         raise ProfileError(
             f"Invalid profile id {profile_id!r}; expected lowercase slug matching {RE_ID.pattern}"
         )
+
+    variant_of = str(raw.get("variant_of") or "").strip()
+    if variant_of:
+        if not RE_ID.match(variant_of):
+            raise ProfileError(f"Invalid variant_of {variant_of!r}")
+        if variant_of == profile_id:
+            raise ProfileError(f"Profile {profile_id!r} cannot set variant_of to itself")
 
     app_name = _check_display_text(env.get("APP_NAME") or raw.get("app_name", ""), "app_name")
 
@@ -260,92 +428,37 @@ def load_profile(profile_spec=None, env=None):
     )
     hide_after_launch = _parse_bool(hide_raw, "hide_after_launch")
 
-    payload_name = _check_display_text(
-        env.get("PAYLOAD_NAME") or raw_payload.get("name") or app_name, "payload.name"
-    )
-    process_name = str(
-        env.get("PAYLOAD_PROCESS_NAME") or raw_payload.get("process_name", "")
-    ).strip()
-    if not RE_PROCESS_NAME.match(process_name):
-        raise ProfileError(
-            f"Invalid payload.process_name {process_name!r}; expected 1..31 chars matching {RE_PROCESS_NAME.pattern}"
-        )
-
-    dedup_raw = (
-        env.get("PAYLOAD_DEDUP")
-        if env.get("PAYLOAD_DEDUP") not in (None, "")
-        else raw_payload.get("deduplicate", True)
-    )
-    deduplicate = _parse_bool(dedup_raw, "payload.deduplicate")
-
-    # Payload source: local path (PAYLOAD_BIN or payload.path) OR GitHub release (repo + tag).
-    local_override = (env.get("PAYLOAD_BIN") or "").strip()
-    local_profile_path = str(raw_payload.get("path") or "").strip()
-    payload_path = local_override or local_profile_path
-
-    default_repo = str(raw_payload.get("repo") or "").strip()
-    default_tag = str(raw_payload.get("tag") or "").strip()
-    default_asset = str(raw_payload.get("asset") or process_name).strip()
-    default_sha256 = str(raw_payload.get("sha256") or "").strip().lower()
-
-    payload_repo = str(env.get("PAYLOAD_REPO") or default_repo).strip()
-    if env.get("PAYLOAD_TAG"):
-        payload_tag = env["PAYLOAD_TAG"].strip()
-    elif profile_id == "kstuff-ng" and env.get("KSTUFF_TAG"):
-        payload_tag = env["KSTUFF_TAG"].strip()
-    else:
-        payload_tag = default_tag
-
-    payload_asset = str(env.get("PAYLOAD_ASSET") or default_asset).strip()
-
-    # SHA-256 override precedence mirrors download_deps.sh: if tag/repo/local override
-    # changed without an explicit SHA-256 override, drop the profile's old pin.
-    explicit_sha = None
-    if "PAYLOAD_SHA256" in env:
-        explicit_sha = env["PAYLOAD_SHA256"].strip().lower()
-    elif profile_id == "kstuff-ng" and "KSTUFF_SHA256" in env:
-        explicit_sha = env["KSTUFF_SHA256"].strip().lower()
-
-    if explicit_sha is not None:
-        payload_sha256 = explicit_sha
-    elif local_override:
-        payload_sha256 = ""
-    elif not payload_path and (payload_repo != default_repo or payload_tag != default_tag or payload_asset != default_asset):
-        payload_sha256 = ""
-    else:
-        payload_sha256 = default_sha256
-
-    if payload_sha256 and not RE_SHA256.match(payload_sha256):
-        raise ProfileError(f"Invalid payload sha256 {payload_sha256!r}; expected 64 hex characters")
-
     deps_dir = os.path.join(REPO, "build", "deps", profile_id)
     launcher_name = f"{profile_id}-launcher.elf"
     launcher_bin = os.path.join(deps_dir, launcher_name)
     launcher_work = os.path.join(REPO, "build", "launcher", profile_id)
+    deps_stamp = os.path.join(deps_dir, ".deps.stamp")
 
-    if payload_path:
-        resolved_local = _resolve_repo_path(payload_path, base_dir)
-        payload_source = "local"
-        payload_dest = resolved_local
-        payload_repo = ""
-        payload_tag = ""
-        payload_asset = os.path.basename(resolved_local)
-    else:
-        if not payload_repo or not payload_tag:
+    payloads = []
+    seen_procs = set()
+    used_dests = set()
+    for idx, item in enumerate(raw_payloads):
+        norm = _normalize_payload(
+            item,
+            idx=idx,
+            profile_id=profile_id,
+            app_name=app_name,
+            deps_dir=deps_dir,
+            base_dir=base_dir,
+            env=env,
+            is_primary=(idx == 0),
+            used_dests=used_dests,
+        )
+        if norm["process_name"] in seen_procs:
             raise ProfileError(
-                f"Profile {profile_id!r} payload must define either 'path' or both 'repo' and 'tag'"
+                f"Profile {profile_id!r} has duplicate payload process_name {norm['process_name']!r}"
             )
-        if not RE_REPO.match(payload_repo):
-            raise ProfileError(f"Invalid payload.repo {payload_repo!r}; expected 'owner/repo'")
-        if RE_CONTROL.search(payload_tag) or " " in payload_tag:
-            raise ProfileError(f"Invalid payload.tag {payload_tag!r}")
-        if not payload_asset or "/" in payload_asset or "\\" in payload_asset or payload_asset in (".", ".."):
-            raise ProfileError(f"Invalid payload.asset {payload_asset!r}")
-        payload_source = "github"
-        payload_dest = os.path.join(deps_dir, payload_asset)
+        seen_procs.add(norm["process_name"])
+        payloads.append(norm)
 
     return {
         "id": profile_id,
+        "variant_of": variant_of,
         "source_path": source_path,
         "app_name": app_name,
         "title_id": title_id,
@@ -357,20 +470,12 @@ def load_profile(profile_spec=None, env=None):
         "sort_priority": sort_priority,
         "hide_after_launch": hide_after_launch,
         "deps_dir": deps_dir,
+        "deps_stamp": deps_stamp,
         "launcher_name": launcher_name,
         "launcher_bin": launcher_bin,
         "launcher_work": launcher_work,
-        "payload": {
-            "name": payload_name,
-            "process_name": process_name,
-            "deduplicate": deduplicate,
-            "source": payload_source,
-            "repo": payload_repo,
-            "tag": payload_tag,
-            "asset": payload_asset,
-            "sha256": payload_sha256,
-            "dest": payload_dest,
-        },
+        "payload": payloads[0],
+        "payloads": payloads,
     }
 
 
@@ -393,6 +498,7 @@ def header_text(profile):
         f'#define WKAL_PAYLOAD_NAME {c_string(payload["name"])}\n'
         f'#define WKAL_PAYLOAD_PROCESS_NAME {c_string(payload["process_name"])}\n'
         f'#define WKAL_PAYLOAD_DEDUP {1 if payload["deduplicate"] else 0}\n'
+        f'#define WKAL_PAYLOAD_COUNT {len(profile["payloads"])}\n'
         f'#define WKAL_DISPLAY_LOCATION {profile["display_location"] or 0}\n'
         f'#define WKAL_SORT_PRIORITY {profile["sort_priority"] or 0}\n'
         f'#define WKAL_HIDE_AFTER_LAUNCH {1 if profile["hide_after_launch"] else 0}\n'
@@ -420,8 +526,10 @@ def sync_profile_header(profile=None, dest=PROFILE_HEADER):
 
 def flat_fields(profile):
     payload = profile["payload"]
+    payload_dests = [p["dest"] for p in profile["payloads"]]
     return {
         "id": profile["id"],
+        "variant_of": profile["variant_of"],
         "source_path": profile["source_path"],
         "app_name": profile["app_name"],
         "title_id": profile["title_id"],
@@ -434,9 +542,11 @@ def flat_fields(profile):
         "home_placement": "1" if (profile["display_location"] or profile["sort_priority"]) else "0",
         "hide_after_launch": "1" if profile["hide_after_launch"] else "0",
         "deps_dir": profile["deps_dir"],
+        "deps_stamp": profile["deps_stamp"],
         "launcher_name": profile["launcher_name"],
         "launcher_bin": profile["launcher_bin"],
         "launcher_work": profile["launcher_work"],
+        "payload_count": str(len(profile["payloads"])),
         "payload_name": payload["name"],
         "payload_process_name": payload["process_name"],
         "payload_deduplicate": "1" if payload["deduplicate"] else "0",
@@ -446,6 +556,7 @@ def flat_fields(profile):
         "payload_asset": payload["asset"],
         "payload_sha256": payload["sha256"],
         "payload_dest": payload["dest"],
+        "payload_dests": " ".join(payload_dests),
     }
 
 
@@ -459,6 +570,8 @@ def make_vars_text(profile):
         f"PROFILE_FILE := {mk_escape(fields['source_path'])}\n"
         f"PROFILE_ICON := {mk_escape(fields['icon_path'])}\n"
         f"PAYLOAD_BIN := {mk_escape(fields['payload_dest'])}\n"
+        f"PAYLOAD_BINS := {mk_escape(fields['payload_dests'])}\n"
+        f"PAYLOAD_DEPS_STAMP := {mk_escape(fields['deps_stamp'])}\n"
         f"PAYLOAD_LAUNCHER := {mk_escape(fields['launcher_bin'])}\n"
         f"PAYLOAD_LAUNCHER_NAME := {mk_escape(fields['launcher_name'])}\n"
         f"PROFILE_DISPLAY_LOCATION := {mk_escape(fields['display_location'])}\n"
@@ -476,18 +589,16 @@ def validate_all_profiles(profiles_dir=PROFILES_DIR):
     if not paths:
         raise ProfileError(f"No profile JSON files found in {profiles_dir}")
 
-    seen_ids = {}
-    seen_title_ids = {}
-    seen_ports = {}
-    seen_threads = {}
     loaded = []
+    by_id = {}
+    seen_elf_prefixes = {}
 
     for path in paths:
         p = load_profile(path, env={})
         pid = p["id"]
         tid = p["title_id"]
         port = p["port"]
-        thread = p["thread_name"]
+        elf_prefix = p["elf_prefix"]
 
         if tid in RESERVED_UPSTREAM_TITLE_IDS:
             raise ProfileError(
@@ -497,8 +608,36 @@ def validate_all_profiles(profiles_dir=PROFILES_DIR):
             raise ProfileError(
                 f"Profile {pid!r} port {port} collides with {RESERVED_UPSTREAM_PORTS[port]}"
             )
-        if pid in seen_ids:
-            raise ProfileError(f"Duplicate profile id {pid!r} in {path} and {seen_ids[pid]}")
+        if pid in by_id:
+            raise ProfileError(f"Duplicate profile id {pid!r} in {path} and {by_id[pid]['source_path']}")
+        if elf_prefix in seen_elf_prefixes:
+            raise ProfileError(
+                f"Duplicate elf_prefix {elf_prefix!r} in {pid!r} and {seen_elf_prefixes[elf_prefix]!r}"
+            )
+
+        for idx, item in enumerate(p["payloads"]):
+            if item["source"] == "github" and not item["sha256"]:
+                raise ProfileError(
+                    f"Checked-in GitHub profile {pid!r} payload[{idx}] ({item['name']}) must pin sha256"
+                )
+
+        by_id[pid] = p
+        seen_elf_prefixes[elf_prefix] = pid
+        loaded.append(p)
+
+    # Validate identity uniqueness across base profiles and exact identity match for variants.
+    seen_title_ids = {}
+    seen_ports = {}
+    seen_threads = {}
+
+    for p in loaded:
+        if p["variant_of"]:
+            continue
+        pid = p["id"]
+        tid = p["title_id"]
+        port = p["port"]
+        thread = p["thread_name"]
+
         if tid in seen_title_ids:
             raise ProfileError(f"Duplicate title_id {tid} in {pid!r} and {seen_title_ids[tid]!r}")
         if port in seen_ports:
@@ -506,14 +645,27 @@ def validate_all_profiles(profiles_dir=PROFILES_DIR):
         if thread in seen_threads:
             raise ProfileError(f"Duplicate thread_name {thread!r} in {pid!r} and {seen_threads[thread]!r}")
 
-        if p["payload"]["source"] == "github" and not p["payload"]["sha256"]:
-            raise ProfileError(f"Checked-in GitHub profile {pid!r} must pin payload.sha256")
-
-        seen_ids[pid] = path
         seen_title_ids[tid] = pid
         seen_ports[port] = pid
         seen_threads[thread] = pid
-        loaded.append(p)
+
+    for p in loaded:
+        base_id = p["variant_of"]
+        if not base_id:
+            continue
+        pid = p["id"]
+        base = by_id.get(base_id)
+        if base is None:
+            raise ProfileError(f"Profile {pid!r} declares variant_of={base_id!r}, which does not exist")
+        if base["variant_of"]:
+            raise ProfileError(
+                f"Profile {pid!r} cannot chain variant_of={base_id!r} (already a variant of {base['variant_of']!r})"
+            )
+        for field in ("title_id", "port", "thread_name"):
+            if p[field] != base[field]:
+                raise ProfileError(
+                    f"Variant {pid!r} {field}={p[field]!r} must match base profile {base_id!r} ({base[field]!r})"
+                )
 
     return loaded
 
@@ -528,17 +680,26 @@ def main(argv=None):
     parser.add_argument("--shell", action="store_true", help="Emit POSIX shell variable assignments.")
     parser.add_argument("--json", action="store_true", help="Emit resolved profile JSON.")
     parser.add_argument("--validate-all", action="store_true", help="Validate all profiles/*.json.")
-    parser.add_argument("--list", action="store_true", help="List available profile IDs (default profile first).")
+    parser.add_argument("--list", action="store_true", help="List available profile IDs (default profile and its variants first).")
     args = parser.parse_args(argv)
 
     try:
         if args.list:
             profiles = validate_all_profiles()
-            ids = sorted(p["id"] for p in profiles)
-            if DEFAULT_PROFILE in ids:
-                ids.remove(DEFAULT_PROFILE)
-                ids.insert(0, DEFAULT_PROFILE)
-            for pid in ids:
+            default_group = []
+            others = []
+            for p in profiles:
+                if p["id"] == DEFAULT_PROFILE:
+                    default_group.insert(0, p["id"])
+                elif p["variant_of"] == DEFAULT_PROFILE:
+                    default_group.append(p["id"])
+                else:
+                    others.append(p["id"])
+            if default_group and default_group[0] == DEFAULT_PROFILE:
+                default_group = [DEFAULT_PROFILE] + sorted(default_group[1:])
+            else:
+                default_group.sort()
+            for pid in default_group + sorted(others):
                 print(pid)
             return 0
 
