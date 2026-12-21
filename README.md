@@ -135,7 +135,21 @@ All three `kstuff-ng` variants share the exact same PS5 identity (`WKKS00001`, A
 
 ## Setup Instructions
 
-You need an existing jailbreak to send the installer ELF.
+You need an existing jailbreak to send an installer ELF to your PS5.
+
+### Option A: PS5 Nano Loader Manager *(Recommended — Online Installer, Updater & Uninstaller)*
+
+Send a single ELF to your PS5 to install, update, or uninstall any Nano Loader shortcut directly from the PS5 browser:
+
+1. Download `nano-loader-manager_vN.elf` from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
+2. Send it to your PS5 using your existing payload loader (for example `elfldr`).
+3. The PS5 browser opens **PS5 Nano Loader Manager** (`http://127.0.0.1:18199/`), fetches the latest release catalog (`manifest.json`) over verified HTTPS, and scans already-installed Nano Loader shortcuts under `/user/app/`:
+   - **Install:** pick your `kstuff-ng` variant (`WKKS00001`) and/or any additional Media-tab shortcuts, then select **Install Selected**.
+   - **Update All:** select **Update Installed** to batch-update every already-installed shortcut to the latest release (preserving your chosen `kstuff-ng` variant).
+   - **Uninstall:** remove any managed Nano Loader shortcut (also works offline).
+4. **Reboot once**, then launch your shortcuts from the PS5 homescreen.
+
+### Option B: Individual Profile Installer *(Offline)*
 
 1. Download the desired `nano-loader-<profile>_vN.elf` (for example `nano-loader-kstuff-ng_vN.elf`) from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
 2. Send it to your PS5 using your existing payload loader (for example `elfldr`).
@@ -159,7 +173,7 @@ This project is a fork of [itsPLK/ps5-webkit-autoloader](https://github.com/itsP
 | **Homescreen UX** | Browser UI with on-screen logs | Silent blank browser with automatic close back to Home, `SceShellCore` RAM guard, and Games-tab placement + RAM-only auto-hide for `kstuff-ng` |
 | **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | One pinned, SHA-256-verified ELF embedded per profile (`kstuff-ng`, `PSWloader`, `PS5 Linux`, `ELF Loader`, `FTP Server`, `Web Server`, `SMB Server`, `File Manager`, `PS5Save`, or custom profiles) |
 | **First install** | Already jailbroken, or PC host (`webkit-autoloader-host.py`/`.exe` + DNS) | Already jailbroken only (PC host path removed) |
-| **Releases** | Installer ELF + PC host (semver) | Installer ELFs only (`nano-loader-<profile>_v*.elf`) with independent sequential tags (`v1`, `v2`, ...) |
+| **Releases** | Installer ELF + PC host (semver) | Manager ELF (`nano-loader-manager_v*.elf`) + `manifest.json` + individual installer ELFs (`nano-loader-<profile>_v*.elf`) with independent sequential tags (`v1`, `v2`, ...) |
 
 The installer is also hardened:
 
@@ -175,7 +189,9 @@ If you need Payload Manager, `autoload.txt`, or a first install without an exist
 <details>
 <summary><i>How to update?</i></summary>
 
-The shortcut content is cached on the console, so updating is identical to the initial install: follow the **[Setup Instructions](#setup-instructions)** using the new release ELF. The installer refreshes the homescreen app and its cached page automatically.
+The easiest way is to launch `nano-loader-manager_vN.elf` and click **Update Installed** — it downloads, SHA-256-verifies, and runs the latest installer ELF for every Nano Loader shortcut currently installed on your PS5 (preserving your chosen `kstuff-ng` variant).
+
+You can also update any individual shortcut manually by sending its new `nano-loader-<profile>_vN.elf` directly, just like the initial install.
 </details>
 
 <details>
@@ -217,15 +233,18 @@ Build an installer ELF using **Docker** or **rootless Podman** (builds the `ps5-
 # Specific profile
 PROFILE=ps5-linux ./build_release.sh
 
+# Online Manager ELF (nano-loader-manager_v*.elf)
+PROFILE=manager ./build_release.sh
+
 # Optional version / behavior overrides
 PROFILE=kstuff-ng BUILD_TYPE=stable CUSTOM_VERSION=custom HIDE_AFTER_LAUNCH=0 ./build_release.sh
 ```
 
 Useful `Makefile` targets:
 
-- `make test` — runs all offline Python and Node.js test suites (profiles, modular staging, HTTP policy, WebKit cleaner, browser close, `SceShellCore` guard, `SceShellUI` hide, home placement, installer & runner flows).
+- `make test` — runs all offline Python and Node.js test suites (profiles, modular staging, HTTP policy, WebKit cleaner, browser close, `SceShellCore` guard, `SceShellUI` hide, home placement, release manifest, Manager C modules, installer & runner flows).
 - `make test-native` — runs the stubbed native installer helper tests.
-- `make all` / `make page` — compiles directly on the host (requires a local [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) via `PS5_PAYLOAD_SDK` or `/opt/ps5-payload-sdk`; `./build_release.sh` runs `make clean all` inside the SDK container).
+- `make all` / `make manager` / `make page` — compiles directly on the host (requires a local [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) via `PS5_PAYLOAD_SDK` or `/opt/ps5-payload-sdk`; `./build_release.sh` runs inside the `ps5-nano-loader-sdk` container built from `Dockerfile.sdk`).
 - `make dev` — serves the built homescreen page locally at `http://127.0.0.1:8123` for preview.
 - `python3 tools/check_updates.py` — checks GitHub for newer upstream releases across all pinned profiles.
 
@@ -262,7 +281,7 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 - **Optional homescreen behavior:**
   - `"hide_after_launch": true` — hides the shortcut in `SceShellUI` RAM after a confirmed launch until reboot (override at build time with `HIDE_AFTER_LAUNCH=0`).
   - `"display_location": 138` and `"sort_priority": 50` — places the shortcut in the **Games** tab first slot (override at build time with `DISPLAY_LOCATION=0 SORT_PRIORITY=0` to keep the default **Media** tab).
-- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, and the included profiles (`WKKS00001`/`18182`, `WKPW00001`/`18183`, `WKLN00001`/`18184`, `WKEL00001`/`18185`, `WKFT00001`/`18186`, `WKWS00001`/`18187`, `WKSM00001`/`18188`, `WKFM00001`/`18189`, `WKSV00001`/`18190`).
+- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, Manager port `18199`, and the included profiles (`WKKS00001`/`18182`, `WKPW00001`/`18183`, `WKLN00001`/`18184`, `WKEL00001`/`18185`, `WKFT00001`/`18186`, `WKWS00001`/`18187`, `WKSM00001`/`18188`, `WKFM00001`/`18189`, `WKSV00001`/`18190`).
 
 Then build your custom profile with:
 

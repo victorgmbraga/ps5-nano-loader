@@ -20,6 +20,10 @@
 #include "wkali_port.h"
 
 /* Display name and Title ID of the installed homescreen app */
+#ifndef WKAL_PROFILE_ID
+#define WKAL_PROFILE_ID "kstuff-ng"
+#endif
+
 #ifndef WKAL_APP_NAME
 #define WKAL_APP_NAME "kstuff-ng"
 #endif

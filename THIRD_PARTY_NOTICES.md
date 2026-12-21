@@ -16,6 +16,10 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 | **Relapse-RDR2-Fix** (reference) | [skimasklover/Relapse-RDR2-Fix](https://github.com/skimasklover/Relapse-RDR2-Fix) | `GPL-3.0-or-later` | Independent diagnosis of the `SceShellCore` `SERVICE_ID_ADDCONT_ADD_*` whitespace exception referenced by `launcher/shellcore_guard.c` |
 | **ps5-syslang** (reference) | [owendswang/ps5-syslang](https://github.com/owendswang/ps5-syslang) | `GPL-3.0-or-later` | Preserved-context `xsave64`/`xrstor64` thread bootstrap pattern referenced by `launcher/shellui_hide_boot.S` |
 | **SQLite** (amalgamation `3.46.1`, downloaded on demand) | [sqlite.org](https://www.sqlite.org/) | `Public Domain` | Embedded SQLite engine linked into installers whose profile enables `display_location` or `sort_priority` (`src/home_placement.c`) |
+| **Mbed TLS** (`3.6.0`, statically linked into Manager) | [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) | `Apache-2.0 OR GPL-2.0-or-later` | TLS backend used by `nano-loader-manager_v*.elf` for verified HTTPS requests |
+| **libcurl** (`8.18.0`, statically linked into Manager) | [curl/curl](https://github.com/curl/curl) | `curl` (MIT-like) | `Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors` — HTTPS client in `nano-loader-manager_v*.elf` |
+| **Mozilla CA certificate bundle** (`cacert.pem`, embedded in Manager) | [curl.se/ca/cacert.pem](https://curl.se/docs/caextract.html) | `MPL-2.0` | Root CA store extracted from Mozilla NSS for verifying GitHub HTTPS certificates |
+| **ps5-payload-manager** (reference) | [itsPLK/ps5-payload-manager](https://github.com/itsPLK/ps5-payload-manager) | `GPL-3.0` | Reference for PS5 `libcurl` + `mbedTLS` cross-compilation and `sceNetCtlGetInfo` DNS fallback |
 
 ## Embedded Profile Payloads (Downloaded at Build Time)
 

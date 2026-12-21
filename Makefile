@@ -23,7 +23,7 @@ export PROFILE
 PROFILE_HEADER := include/wkali_profile.h
 PROFILE_MK := build/profile.mk
 
-ifneq ($(filter-out clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
+ifneq ($(filter-out clean manager,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,all),)
 _PROFILE_OK := $(shell $(PYTHON) tools/profile_config.py --sync-header --write-mk $(PROFILE_MK) && echo ok)
 ifneq ($(_PROFILE_OK),ok)
 $(error Invalid or unknown PROFILE '$(PROFILE)'. Check profiles/*.json)
@@ -72,6 +72,9 @@ profile:
 version:
 	$(PYTHON) tools/gen_version.py
 
+version-header:
+	$(PYTHON) tools/gen_version.py --header-only
+
 print-version:
 	@echo $(BUILD_VERSION)
 
@@ -85,6 +88,8 @@ test:
 	$(PYTHON) tools/test_shellcore_guard.py
 	$(PYTHON) tools/test_shellui_hide.py
 	$(PYTHON) tools/test_home_placement.py
+	$(PYTHON) tools/test_manifest.py
+	$(PYTHON) tools/test_manager.py
 	node tools/test_installer.js
 	node tools/test_selection_flow.js
 
@@ -144,12 +149,63 @@ $(ELF): registry icons $(EXTRA_ELF_OBJS) $(SRCS) $(wildcard include/*.h) $(wildc
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) include/file_registry.c $(EXTRA_ELF_OBJS) $(LIBS)
 	$(STRIP) $@
 
+# Online Installer / Updater / Uninstaller Manager ELF (nano-loader-manager_v*.elf).
+MANAGER_ELF := manager.elf
+MANAGER_BUILD := build/manager
+MANAGER_HTML_H := $(MANAGER_BUILD)/assets_index_html.h
+MANAGER_CA_H := $(MANAGER_BUILD)/assets_cacert_pem.h
+MANAGER_CA_BUNDLE ?= $(TARGET)/etc/ca-bundle.crt
+MANAGER_SRCS := \
+	manager/main.c \
+	manager/http_server.c \
+	manager/manifest_parse.c \
+	manager/installed_scan.c \
+	manager/sha256.c \
+	manager/net_client.c \
+	manager/dns_fallback.c \
+	manager/dns_fallback_ps5.c \
+	manager/ps5_exec.c \
+	src/browser_close.c \
+	$(INSTALLER_COMMON)/ps5_launcher.c \
+	$(INSTALLER_COMMON)/log.c \
+	$(INSTALLER_COMMON)/notification.c \
+	third_party/ps5-elfldr/elfldr.c \
+	third_party/ps5-elfldr/pt.c \
+	third_party/ps5-elfldr/notify.c
+MANAGER_CFLAGS := -Os -Wall -ffunction-sections -fdata-sections \
+	-Imanager -I$(MANAGER_BUILD) -Iinclude -I$(INSTALLER_COMMON) \
+	-Ithird_party/ps5-elfldr -I$(TARGET)/include
+MANAGER_LDFLAGS := -Wl,--gc-sections -Wl,--wrap=getaddrinfo
+MANAGER_LIBS := \
+	$(TARGET)/lib/libcurl.a \
+	$(TARGET)/lib/libmbedtls.a \
+	$(TARGET)/lib/libmbedx509.a \
+	$(TARGET)/lib/libmbedcrypto.a \
+	$(TARGET)/lib/libmicrohttpd.a \
+	-L$(TARGET)/lib -lpthread \
+	-lSceNetCtl -lSceUserService -lSceSystemService -lSceAppInstUtil \
+	-lSceHttp2 -lSceSsl -lSceNet
+
+$(MANAGER_HTML_H) $(MANAGER_CA_H): frontend/manager/index.html $(wildcard assets/*.svg) tools/gen_manager_assets.py $(MANAGER_CA_BUNDLE)
+	@mkdir -p $(MANAGER_BUILD)
+	$(PYTHON) tools/gen_manager_assets.py \
+	    --html-in frontend/manager/index.html \
+	    --html-out $(MANAGER_HTML_H) \
+	    --ca-in $(MANAGER_CA_BUNDLE) \
+	    --ca-out $(MANAGER_CA_H)
+
+manager: $(MANAGER_ELF)
+
+$(MANAGER_ELF): version-header $(MANAGER_HTML_H) $(MANAGER_CA_H) $(MANAGER_SRCS) $(wildcard manager/*.h) include/browser_close.h
+	$(CC) $(MANAGER_CFLAGS) $(MANAGER_LDFLAGS) -o $@ $(MANAGER_SRCS) $(MANAGER_LIBS)
+	$(STRIP) $@
+
 dev: page
 	$(PYTHON) -m http.server 8123 --bind 127.0.0.1 --directory build/autoloader
 
 clean:
-	rm -rf $(STAGE) build/autoloader build/launcher
-	rm -f $(ELF) $(REGISTRY) $(SQLITE_OBJ) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
+	rm -rf $(STAGE) build/autoloader build/launcher $(MANAGER_BUILD)
+	rm -f $(ELF) $(MANAGER_ELF) $(REGISTRY) $(SQLITE_OBJ) include/wkali_version.h $(PROFILE_HEADER) $(PROFILE_MK) \
 	      assets/param.json $(ICONS) frontend/installer-page/logo.svg $(PAYLOAD_LAUNCHER)
 
-.PHONY: all profile version print-version test test-native icons payload-deps page registry dev clean
+.PHONY: all manager profile version version-header print-version test test-native icons payload-deps page registry dev clean

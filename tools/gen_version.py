@@ -174,6 +174,10 @@ def main(argv=None):
     if argv and argv[0] == "--build-time":
         print(get_version_info()["build_time"])
         return 0
+    if argv and argv[0] == "--header-only":
+        info = get_version_info()
+        write_if_changed(HEADER, header_text(info).encode("utf-8"))
+        return 0
 
     profile = load_profile()
     sync_profile_header(profile)

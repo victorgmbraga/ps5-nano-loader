@@ -1,0 +1,385 @@
+/* Host unit tests for PS5 Nano Loader Manager C modules:
+ *   - manager/sha256.c
+ *   - manager/manifest_parse.c
+ *   - manager/installed_scan.c
+ *   - manager/dns_fallback.c
+ */
+
+#include <arpa/inet.h>
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "dns_fallback.h"
+#include "installed_scan.h"
+#include "manager.h"
+#include "manifest_parse.h"
+#include "sha256.h"
+
+static void write_file_str(const char *path, const char *content) {
+    FILE *f = fopen(path, "wb");
+    assert(f != NULL);
+    size_t len = strlen(content);
+    assert(fwrite(content, 1, len, f) == len);
+    fclose(f);
+}
+
+static void test_sha256(const char *tmpdir) {
+    ManagerSha256Ctx ctx;
+    uint8_t digest[32];
+    char hex[65];
+
+    /* Empty string */
+    manager_sha256_init(&ctx);
+    manager_sha256_final(&ctx, digest);
+    manager_sha256_hex(digest, hex);
+    assert(strcmp(hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") == 0);
+
+    /* "abc" */
+    manager_sha256_init(&ctx);
+    manager_sha256_update(&ctx, (const uint8_t *)"abc", 3);
+    manager_sha256_final(&ctx, digest);
+    manager_sha256_hex(digest, hex);
+    assert(strcmp(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") == 0);
+
+    /* Multi-block NIST vector */
+    const char *vec = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    char path[256];
+    snprintf(path, sizeof(path), "%s/sha_test.bin", tmpdir);
+    write_file_str(path, vec);
+    assert(manager_sha256_file(path, hex) == 0);
+    assert(strcmp(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1") == 0);
+}
+
+static const char *VALID_MANIFEST =
+    "{"
+    "\"schema\":1,"
+    "\"version\":\"14\","
+    "\"tag\":\"v14\","
+    "\"repo\":\"victorgmbraga/ps5-nano-loader\","
+    "\"generated_at\":\"2026-12-21T17:00:00Z\","
+    "\"profiles\":["
+      "{"
+        "\"id\":\"kstuff-ng\","
+        "\"variant_of\":\"\","
+        "\"app_name\":\"kstuff-ng\","
+        "\"title_id\":\"WKKS00001\","
+        "\"port\":18182,"
+        "\"thread_name\":\"wkks.elf\","
+        "\"placement\":\"games\","
+        "\"hide_after_launch\":true,"
+        "\"summary\":\"kstuff-ng v1.05\","
+        "\"elf\":\"nano-loader-kstuff-ng_v14.elf\","
+        "\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\","
+        "\"size\":1940000,"
+        "\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-kstuff-ng_v14.elf\""
+      "},"
+      "{"
+        "\"id\":\"kstuff-shadowmount\","
+        "\"variant_of\":\"kstuff-ng\","
+        "\"app_name\":\"kstuff-ng + SM+\","
+        "\"title_id\":\"WKKS00001\","
+        "\"port\":18182,"
+        "\"thread_name\":\"wkks.elf\","
+        "\"placement\":\"games\","
+        "\"hide_after_launch\":true,"
+        "\"summary\":\"kstuff-ng v1.05 + ShadowMountPlus 1.7beta12\","
+        "\"elf\":\"nano-loader-kstuff-shadowmount_v14.elf\","
+        "\"sha256\":\"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\","
+        "\"size\":2200000,"
+        "\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-kstuff-shadowmount_v14.elf\""
+      "},"
+      "{"
+        "\"id\":\"ftpsrv\","
+        "\"variant_of\":\"\","
+        "\"app_name\":\"FTP Server\","
+        "\"title_id\":\"WKFT00001\","
+        "\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\","
+        "\"placement\":\"media\","
+        "\"hide_after_launch\":false,"
+        "\"summary\":\"ftpsrv v0.23\","
+        "\"elf\":\"nano-loader-ftpsrv_v14.elf\","
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        "\"size\":590000,"
+        "\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-ftpsrv_v14.elf\""
+      "},"
+      "{"
+        "\"id\":\"websrv\","
+        "\"variant_of\":\"\","
+        "\"app_name\":\"Web Server\","
+        "\"title_id\":\"WKWS00001\","
+        "\"port\":18187,"
+        "\"thread_name\":\"wkws.elf\","
+        "\"placement\":\"media\","
+        "\"hide_after_launch\":false,"
+        "\"summary\":\"websrv v0.34\","
+        "\"elf\":\"nano-loader-websrv_v14.elf\","
+        "\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\","
+        "\"size\":680000,"
+        "\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-websrv_v14.elf\""
+      "}"
+    "]"
+    "}";
+
+static void test_manifest_parse_and_security(ManagerManifest *out) {
+    char err[160] = "";
+    assert(manager_manifest_parse(VALID_MANIFEST, strlen(VALID_MANIFEST),
+                                  MANAGER_ALLOWED_URL_PREFIX,
+                                  out, err, sizeof(err)) == 0);
+    assert(out->schema == 1);
+    assert(strcmp(out->version, "14") == 0);
+    assert(strcmp(out->tag, "v14") == 0);
+    assert(out->profile_count == 4);
+    assert(strcmp(out->profiles[0].id, "kstuff-ng") == 0);
+    assert(out->profiles[0].hide_after_launch == 1);
+    assert(strcmp(out->profiles[1].variant_of, "kstuff-ng") == 0);
+    assert(strcmp(out->profiles[2].title_id, "WKFT00001") == 0);
+
+    ManagerManifest bad;
+    /* Wrong schema */
+    const char *bad_schema = "{\"schema\":2,\"version\":\"1\",\"tag\":\"v1\",\"profiles\":[]}";
+    assert(manager_manifest_parse(bad_schema, strlen(bad_schema), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+
+    /* Untrusted URL host */
+    const char *bad_url =
+        "{\"schema\":1,\"version\":\"14\",\"tag\":\"v14\",\"profiles\":[{"
+        "\"id\":\"ftpsrv\",\"app_name\":\"FTP\",\"title_id\":\"WKFT00001\",\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\",\"placement\":\"media\",\"hide_after_launch\":false,"
+        "\"elf\":\"nano-loader-ftpsrv_v14.elf\","
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        "\"size\":1024,\"url\":\"https://evil.example/nano-loader-ftpsrv_v14.elf\"}]}";
+    assert(manager_manifest_parse(bad_url, strlen(bad_url), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+
+    /* Reserved upstream Title ID WKAL00001 */
+    const char *bad_tid =
+        "{\"schema\":1,\"version\":\"14\",\"tag\":\"v14\",\"profiles\":[{"
+        "\"id\":\"ftpsrv\",\"app_name\":\"FTP\",\"title_id\":\"WKAL00001\",\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\",\"placement\":\"media\",\"hide_after_launch\":false,"
+        "\"elf\":\"nano-loader-ftpsrv_v14.elf\","
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        "\"size\":1024,\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-ftpsrv_v14.elf\"}]}";
+    assert(manager_manifest_parse(bad_tid, strlen(bad_tid), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+
+    /* ELF path traversal */
+    const char *bad_elf =
+        "{\"schema\":1,\"version\":\"14\",\"tag\":\"v14\",\"profiles\":[{"
+        "\"id\":\"ftpsrv\",\"app_name\":\"FTP\",\"title_id\":\"WKFT00001\",\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\",\"placement\":\"media\",\"hide_after_launch\":false,"
+        "\"elf\":\"../evil.elf\","
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        "\"size\":1024,\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-ftpsrv_v14.elf\"}]}";
+    assert(manager_manifest_parse(bad_elf, strlen(bad_elf), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+
+    /* Oversized ELF (> 32 MiB) */
+    const char *bad_size =
+        "{\"schema\":1,\"version\":\"14\",\"tag\":\"v14\",\"profiles\":[{"
+        "\"id\":\"ftpsrv\",\"app_name\":\"FTP\",\"title_id\":\"WKFT00001\",\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\",\"placement\":\"media\",\"hide_after_launch\":false,"
+        "\"elf\":\"nano-loader-ftpsrv_v14.elf\","
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        "\"size\":99999999,\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-ftpsrv_v14.elf\"}]}";
+    assert(manager_manifest_parse(bad_size, strlen(bad_size), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+
+    /* Bad SHA-256 */
+    const char *bad_sha =
+        "{\"schema\":1,\"version\":\"14\",\"tag\":\"v14\",\"profiles\":[{"
+        "\"id\":\"ftpsrv\",\"app_name\":\"FTP\",\"title_id\":\"WKFT00001\",\"port\":18186,"
+        "\"thread_name\":\"wkft.elf\",\"placement\":\"media\",\"hide_after_launch\":false,"
+        "\"elf\":\"nano-loader-ftpsrv_v14.elf\","
+        "\"sha256\":\"not-a-valid-sha256\","
+        "\"size\":1024,\"url\":\"https://github.com/victorgmbraga/ps5-nano-loader/releases/download/v14/nano-loader-ftpsrv_v14.elf\"}]}";
+    assert(manager_manifest_parse(bad_sha, strlen(bad_sha), MANAGER_ALLOWED_URL_PREFIX,
+                                  &bad, err, sizeof(err)) != 0);
+}
+
+static void test_request_parsers(void) {
+    char ids[8][48];
+    const char *req1 = "{\"ids\":[\"kstuff-shadowmount\",\"ftpsrv\"]}";
+    assert(manager_parse_ids_request(req1, strlen(req1), ids, 8) == 2);
+    assert(strcmp(ids[0], "kstuff-shadowmount") == 0);
+    assert(strcmp(ids[1], "ftpsrv") == 0);
+
+    const char *req_bad = "{\"ids\":[\"../bad\"]}";
+    assert(manager_parse_ids_request(req_bad, strlen(req_bad), ids, 8) < 0);
+
+    char tid[16] = "";
+    const char *t1 = "{\"title_id\":\"WKFT00001\"}";
+    assert(manager_parse_title_id_request(t1, strlen(t1), tid) == 0);
+    assert(strcmp(tid, "WKFT00001") == 0);
+
+    const char *t_bad = "{\"title_id\":\"wkft00001\"}";
+    assert(manager_parse_title_id_request(t_bad, strlen(t_bad), tid) != 0);
+
+    assert(manager_parse_force_request("{\"force\":true}", 14) == 1);
+    assert(manager_parse_force_request("{\"force\":false}", 15) == 0);
+    assert(manager_parse_force_request("{}", 2) == 0);
+    assert(manager_parse_force_request(NULL, 0) == 0);
+
+    char val[64];
+    const char *param = "{\"titleId\":\"WKKS00001\",\"titleName\":\"kstuff-ng + SM+\"}";
+    assert(manager_json_extract_string(param, strlen(param), "titleName", val, sizeof(val)) == 0);
+    assert(strcmp(val, "kstuff-ng + SM+") == 0);
+
+    char esc[64];
+    manager_json_escape("a\"b\\c\nd", esc, sizeof(esc));
+    assert(strcmp(esc, "a\\\"b\\\\c\\nd") == 0);
+}
+
+static void test_installed_scan_and_planning(const char *tmpdir, const ManagerManifest *m) {
+    char apps_root[256];
+    char dir[320];
+    char file[384];
+    snprintf(apps_root, sizeof(apps_root), "%s/apps", tmpdir);
+    assert(mkdir(apps_root, 0755) == 0);
+
+    /* 1. Not installed */
+    InstalledApp inst;
+    assert(manager_scan_installed(apps_root, "WKFT00001", &inst) == 0);
+    assert(inst.installed == 0);
+
+    /* 2. Legacy install of kstuff-shadowmount (param.json only, no nano_meta.txt) */
+    snprintf(dir, sizeof(dir), "%s/WKKS00001", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(dir, sizeof(dir), "%s/WKKS00001/sce_sys", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(file, sizeof(file), "%s/param.json", dir);
+    write_file_str(file, "{\"titleId\":\"WKKS00001\",\"titleName\":\"kstuff-ng + SM+\"}");
+
+    assert(manager_scan_installed(apps_root, "WKKS00001", &inst) == 0);
+    assert(inst.installed == 1);
+    assert(inst.legacy == 1);
+    assert(strcmp(inst.app_name, "kstuff-ng + SM+") == 0);
+    const ManagerProfile *matched = manager_match_installed_variant(m, &inst);
+    assert(matched != NULL && strcmp(matched->id, "kstuff-shadowmount") == 0);
+
+    /* 3. Up-to-date install of ftpsrv (v14 via manager_write_meta) */
+    snprintf(dir, sizeof(dir), "%s/WKFT00001", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(dir, sizeof(dir), "%s/WKFT00001/sce_sys", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(file, sizeof(file), "%s/param.json", dir);
+    write_file_str(file, "{\"titleId\":\"WKFT00001\",\"titleName\":\"FTP Server\"}");
+    assert(manager_write_meta(apps_root, &m->profiles[2], "14") == 0);
+
+    assert(manager_scan_installed(apps_root, "WKFT00001", &inst) == 0);
+    assert(inst.installed == 1);
+    assert(inst.legacy == 0);
+    assert(strcmp(inst.profile_id, "ftpsrv") == 0);
+    assert(strcmp(inst.version, "14") == 0);
+
+    /* 4. Outdated install of websrv (v12) */
+    snprintf(dir, sizeof(dir), "%s/WKWS00001", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(dir, sizeof(dir), "%s/WKWS00001/sce_sys", apps_root);
+    assert(mkdir(dir, 0755) == 0);
+    snprintf(file, sizeof(file), "%s/param.json", dir);
+    write_file_str(file, "{\"titleId\":\"WKWS00001\",\"titleName\":\"Web Server\"}");
+    assert(manager_write_meta(apps_root, &m->profiles[3], "12") == 0);
+
+    /* Plan update (force=0): must queue kstuff-shadowmount (legacy) + websrv (v12),
+     * skip ftpsrv (already v14), and NOT overwrite kstuff-shadowmount with kstuff-ng. */
+    char queue[8][48];
+    size_t n = manager_plan_update_all(m, apps_root, 0, queue, 8);
+    assert(n == 2);
+    assert(strcmp(queue[0], "kstuff-shadowmount") == 0);
+    assert(strcmp(queue[1], "websrv") == 0);
+
+    /* Plan update (force=1): must queue all 3 installed apps */
+    n = manager_plan_update_all(m, apps_root, 1, queue, 8);
+    assert(n == 3);
+    assert(strcmp(queue[0], "kstuff-shadowmount") == 0);
+    assert(strcmp(queue[1], "ftpsrv") == 0);
+    assert(strcmp(queue[2], "websrv") == 0);
+
+    /* Validate install selection */
+    char err[160] = "";
+    char good_sel[2][48] = { "kstuff-shadowmount", "ftpsrv" };
+    assert(manager_validate_install_selection(m, good_sel, 2, err, sizeof(err)) == 0);
+
+    char conflict_sel[2][48] = { "kstuff-ng", "kstuff-shadowmount" };
+    assert(manager_validate_install_selection(m, conflict_sel, 2, err, sizeof(err)) != 0);
+
+    char dup_sel[2][48] = { "ftpsrv", "ftpsrv" };
+    assert(manager_validate_install_selection(m, dup_sel, 2, err, sizeof(err)) != 0);
+
+    char unknown_sel[1][48] = { "nonexistent" };
+    assert(manager_validate_install_selection(m, unknown_sel, 1, err, sizeof(err)) != 0);
+
+    /* Known Title ID allow-list for uninstall */
+    assert(manager_is_known_title_id(m, "WKKS00001") == 1);
+    assert(manager_is_known_title_id(NULL, "WKSV00001") == 1);
+    assert(manager_is_known_title_id(m, "WKAL00001") == 0);
+    assert(manager_is_known_title_id(m, "WKRL00001") == 0);
+    assert(manager_is_known_title_id(m, "PPSA01234") == 0);
+    assert(manager_is_known_title_id(m, "NPXS40002") == 0);
+    assert(manager_is_known_title_id(m, "../WKKS00") == 0);
+}
+
+static void test_dns_fallback(void) {
+    uint8_t pkt[DNS_FALLBACK_MAX_PACKET];
+    size_t qlen = manager_dns_build_query("github.com", 0x1234, pkt, sizeof(pkt));
+    assert(qlen == 12 + 12 + 4);
+    assert(pkt[0] == 0x12 && pkt[1] == 0x34);
+    assert(pkt[12] == 6 && memcmp(&pkt[13], "github", 6) == 0);
+    assert(pkt[19] == 3 && memcmp(&pkt[20], "com", 3) == 0);
+    assert(pkt[23] == 0);
+
+    /* Reject invalid host or tiny buffer */
+    assert(manager_dns_build_query("", 1, pkt, sizeof(pkt)) == 0);
+    assert(manager_dns_build_query("github.com", 1, pkt, 10) == 0);
+
+    /* Craft a valid DNS reply with 1 CNAME + 1 A record (140.82.121.4) */
+    uint8_t resp[] = {
+        0x12, 0x34, /* TXID */
+        0x81, 0x80, /* QR=1, RD=1, RA=1, RCODE=0 */
+        0x00, 0x01, /* QDCOUNT=1 */
+        0x00, 0x02, /* ANCOUNT=2 */
+        0x00, 0x00, /* NSCOUNT=0 */
+        0x00, 0x00, /* ARCOUNT=0 */
+        /* Question: github.com A IN */
+        6, 'g','i','t','h','u','b', 3, 'c','o','m', 0,
+        0x00, 0x01, 0x00, 0x01,
+        /* Answer 1: CNAME -> pointer 0xC00C, type=5, class=1, ttl=60, rdlen=2, target=0xC00C */
+        0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x02, 0xC0, 0x0C,
+        /* Answer 2: A -> pointer 0xC00C, type=1, class=1, ttl=60, rdlen=4, 140.82.121.4 */
+        0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04,
+        140, 82, 121, 4
+    };
+    uint32_t ip = 0;
+    assert(manager_dns_parse_a_response(resp, sizeof(resp), 0x1234, &ip) == 0);
+    struct in_addr a;
+    a.s_addr = ip;
+    assert(strcmp(inet_ntoa(a), "140.82.121.4") == 0);
+
+    /* Wrong TXID rejected */
+    assert(manager_dns_parse_a_response(resp, sizeof(resp), 0x5678, &ip) != 0);
+
+    /* NXDOMAIN (RCODE=3) rejected */
+    resp[3] = 0x83;
+    assert(manager_dns_parse_a_response(resp, sizeof(resp), 0x1234, &ip) != 0);
+    resp[3] = 0x80;
+
+    /* Truncated answer rejected */
+    assert(manager_dns_parse_a_response(resp, sizeof(resp) - 2, 0x1234, &ip) != 0);
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    ManagerManifest m;
+    test_sha256(argv[1]);
+    test_manifest_parse_and_security(&m);
+    test_request_parsers();
+    test_installed_scan_and_planning(argv[1], &m);
+    test_dns_fallback();
+    printf("manager host unit tests passed.\n");
+    return 0;
+}

@@ -3,12 +3,20 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ "$#" -ne 0 ]; then
-    echo "Usage: PROFILE=kstuff-ng BUILD_TYPE=stable|dev|pre-release CUSTOM_VERSION=<suffix> ./build_release.sh" >&2
+    echo "Usage: PROFILE=kstuff-ng|manager|<profile> BUILD_TYPE=stable|dev|pre-release CUSTOM_VERSION=<suffix> ./build_release.sh" >&2
     exit 1
 fi
 PROFILE="${PROFILE:-kstuff-ng}"
 export PROFILE
-ELF_PREFIX="$(python3 tools/profile_config.py --get elf_prefix)"
+if [ "$PROFILE" = "manager" ]; then
+    ELF_PREFIX="nano-loader-manager"
+    MAKE_TARGET="manager"
+    BUILT_ELF="manager.elf"
+else
+    ELF_PREFIX="$(python3 tools/profile_config.py --get elf_prefix)"
+    MAKE_TARGET="all"
+    BUILT_ELF="installer.elf"
+fi
 BUILD_VERSION="$(python3 tools/gen_version.py --print)"
 if [ -z "$BUILD_VERSION" ] || [ -z "$ELF_PREFIX" ]; then
     echo "Error: Could not compute version or profile metadata" >&2
@@ -23,7 +31,7 @@ IMAGE_NAME="ps5-nano-loader-sdk"
 rm -f "${ELF_PREFIX}_v"*.elf
 
 if [ -z "$(docker images -q "$IMAGE_NAME")" ]; then
-    docker build -t "$IMAGE_NAME" -f third_party/ps5-webkit-remote-loader/Dockerfile.sdk third_party/ps5-webkit-remote-loader
+    docker build -t "$IMAGE_NAME" -f Dockerfile.sdk .
 fi
 
 ENV_ARGS=(
@@ -50,6 +58,6 @@ fi
 
 docker run --rm "${USER_ARGS[@]}" \
     "${ENV_ARGS[@]}" \
-    -v "$(pwd)":/src -w /src "$IMAGE_NAME" make clean all
-mv installer.elf "$OUTPUT_ELF"
+    -v "$(pwd)":/src -w /src "$IMAGE_NAME" bash -c "make clean && make $MAKE_TARGET"
+mv "$BUILT_ELF" "$OUTPUT_ELF"
 echo "Built $OUTPUT_ELF (profile: $PROFILE)."

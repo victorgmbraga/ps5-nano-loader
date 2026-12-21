@@ -52,11 +52,22 @@ jobs:
 
           if [[ "$target" == "all" ]]; then
             profiles="$(python3 tools/profile_config.py --list | paste -sd' ' -)"
+            build_manager="true"
             tag="v${full_version}"
             mark_latest="true"
+          elif [[ "$target" == "manager" ]]; then
+            profiles=""
+            build_manager="true"
+            if [[ -n "${CUSTOM_VERSION:-}" ]]; then
+              tag="v${full_version}"
+            else
+              tag="vmanager-${full_version}"
+            fi
+            mark_latest="false"
           else
             profile_id="$(PROFILE="$target" python3 tools/profile_config.py --get id)"
             profiles="$profile_id"
+            build_manager="false"
             if [[ "$profile_id" == "kstuff-ng" || -n "${CUSTOM_VERSION:-}" ]]; then
               tag="v${full_version}"
             else
@@ -76,6 +87,8 @@ jobs:
 
           echo "BUILD_VERSION=$full_version" >> "$GITHUB_ENV"
           echo "BUILD_PROFILES=$profiles" >> "$GITHUB_ENV"
+          echo "BUILD_MANAGER=$build_manager" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           {
             echo "tag=$tag"
             echo "full_version=$full_version"
@@ -97,12 +110,12 @@ jobs:
       - name: Build or restore PS5 SDK Docker image
         uses: docker/build-push-action@v6
         with:
-          context: third_party/ps5-webkit-remote-loader
-          file: third_party/ps5-webkit-remote-loader/Dockerfile.sdk
+          context: .
+          file: Dockerfile.sdk
           tags: ps5-nano-loader-sdk:latest
           load: true
-          cache-from: type=gha,scope=ps5-sdk
-          cache-to: type=gha,mode=max,scope=ps5-sdk
+          cache-from: type=gha,scope=ps5-sdk-tls
+          cache-to: type=gha,mode=max,scope=ps5-sdk-tls
 
       - name: Cache downloaded payloads
         uses: actions/cache@v4
@@ -134,6 +147,24 @@ jobs:
             mv "$elf" "release-assets/$elf"
             printf '%s\t%s\t%s\t%s\n' "$profile" "$app_name" "$title_id" "$elf" >> release-assets/manifest.tsv
           done
+
+          if [[ "${BUILD_MANAGER:-false}" == "true" ]]; then
+            echo "=== Building PS5 Nano Loader Manager ==="
+            PROFILE=manager bash build_release.sh
+            mgr_elf="nano-loader-manager_v${BUILD_VERSION}.elf"
+            mv "$mgr_elf" "release-assets/$mgr_elf"
+            printf '%s\n' "$mgr_elf" > release-assets/manager.txt
+          fi
+
+          if [[ "${TARGET_PROFILE:-all}" == "all" ]]; then
+            echo "=== Generating release manifest.json ==="
+            python3 tools/gen_release_manifest.py \
+              --assets-dir release-assets \
+              --version "$BUILD_VERSION" \
+              --tag "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --output release-assets/manifest.json
+          fi
 
       - name: Upload Installer ELFs
         uses: actions/upload-artifact@v4
@@ -192,7 +223,18 @@ jobs:
 
           elf_files=()
           has_pswloader="false"
+          manager_elf=""
+          if [[ -f release-assets/manager.txt ]]; then
+            manager_elf="$(cat release-assets/manager.txt)"
+            if [[ -n "$manager_elf" ]]; then
+              elf_files+=("release-assets/$manager_elf")
+            fi
+          fi
+          if [[ -f release-assets/manifest.json ]]; then
+            elf_files+=("release-assets/manifest.json")
+          fi
           while IFS=$'\t' read -r _profile _app_name _title_id elf; do
+            [[ -n "$elf" ]] || continue
             elf_files+=("release-assets/$elf")
             if [[ "$_profile" == "pswloader" ]]; then
               has_pswloader="true"
@@ -200,7 +242,7 @@ jobs:
           done < release-assets/manifest.tsv
 
           if [[ "${#elf_files[@]}" -eq 0 ]]; then
-            echo "Error: release-assets/manifest.tsv listed no ELF files." >&2
+            echo "Error: release-assets listed no files." >&2
             exit 1
           fi
 
@@ -208,16 +250,30 @@ jobs:
             if [[ "$PRERELEASE" == "true" ]]; then
               printf '> [!WARNING]\n> This is a pre-release / test build from branch `%s`. It is intended for early testing and may contain bugs, experimental features, or unfinished changes.\n\n' "$SOURCE_REF"
             fi
-            cat <<'HEADER'
-          ## Downloads
+            if [[ -n "$manager_elf" ]]; then
+              printf '## PS5 Nano Loader Manager (Recommended)\n\n'
+              printf 'Send a single ELF to your PS5 to browse, install, batch-update, or uninstall Nano Loader shortcuts directly from the PS5 browser:\n\n'
+              printf '- [%s](https://github.com/%s/releases/download/%s/%s)\n' \
+                "$manager_elf" "$REPO" "$TAG" "$manager_elf"
+              if [[ -f release-assets/manifest.json ]]; then
+                printf '- Release metadata: [manifest.json](https://github.com/%s/releases/download/%s/manifest.json)\n' \
+                  "$REPO" "$TAG"
+              fi
+              printf '\n'
+            fi
+            if [[ -s release-assets/manifest.tsv ]]; then
+              cat <<'HEADER'
+          ## Individual Profile Installers
 
           | Profile | Homescreen App | Title ID | File |
           |---|---|---|---|
           HEADER
-            while IFS=$'\t' read -r profile app_name title_id elf; do
-              printf '| `%s` | %s | `%s` | [%s](https://github.com/%s/releases/download/%s/%s) |\n' \
-                "$profile" "$app_name" "$title_id" "$elf" "$REPO" "$TAG" "$elf"
-            done < release-assets/manifest.tsv
+              while IFS=$'\t' read -r profile app_name title_id elf; do
+                [[ -n "$elf" ]] || continue
+                printf '| `%s` | %s | `%s` | [%s](https://github.com/%s/releases/download/%s/%s) |\n' \
+                  "$profile" "$app_name" "$title_id" "$elf" "$REPO" "$TAG" "$elf"
+              done < release-assets/manifest.tsv
+            fi
             printf '\n## Licenses & Third-Party Notices\n\n'
             printf 'The installer and launcher components are licensed under [GPL-3.0](https://github.com/%s/blob/%s/LICENSE). Corresponding source links and full notices for all bundled payloads are listed in [THIRD_PARTY_NOTICES.md](https://github.com/%s/blob/%s/THIRD_PARTY_NOTICES.md).\n' \
               "$REPO" "$SHA" "$REPO" "$SHA"
