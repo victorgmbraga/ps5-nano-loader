@@ -11,6 +11,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -18,6 +19,9 @@ import urllib.request
 from profile_config import validate_all_profiles
 
 GITHUB_API = "https://api.github.com"
+RE_VERSIONED_ASSET = re.compile(
+    r"^(?P<prefix>.+?[-_])(?P<v>v?)\d+(?:\.\d+)*(?:[-._A-Za-z0-9]*)?(?P<ext>\.[^.]+)$"
+)
 
 
 def _fetch_releases(repo, token="", per_page=10):
@@ -40,13 +44,29 @@ def _extract_sha256(asset):
     return ""
 
 
+def _versioned_asset_pattern(expected_asset):
+    """Build a regex matching other versions of a version-stamped asset filename
+    (e.g. web-file-mgr-v1.17.elf -> ^web-file-mgr-v\\d+...\\.elf$).
+    """
+    m = RE_VERSIONED_ASSET.match(expected_asset)
+    if not m:
+        return None
+    prefix = re.escape(m.group("prefix"))
+    v_opt = "v?" if m.group("v") else ""
+    ext = re.escape(m.group("ext"))
+    return re.compile(rf"^{prefix}{v_opt}\d+(?:\.\d+)*(?:[-._A-Za-z0-9]*)?{ext}$")
+
+
 def select_release_asset(releases, expected_asset):
     """Pick the newest non-draft release containing the expected asset.
 
-    Matches the exact asset filename first; if a repo uses version- or
-    date-stamped ELF names (e.g. bazzite-bootc-loader-vX.Y.Z.elf), falls back
-    to a release that contains exactly one .elf asset.
+    Matching order per release:
+      1. Exact asset filename match.
+      2. Version-stamped stem match (handles multi-ELF releases like
+         web-file-mgr-vX.Y.elf alongside helper ELFs).
+      3. Single .elf asset fallback when only one ELF is published.
     """
+    version_re = _versioned_asset_pattern(expected_asset)
     for rel in releases:
         if rel.get("draft"):
             continue
@@ -54,6 +74,12 @@ def select_release_asset(releases, expected_asset):
         for asset in assets:
             if asset.get("name") == expected_asset:
                 return rel, asset
+        if version_re is not None:
+            stem_matches = [
+                a for a in assets if version_re.match(str(a.get("name") or ""))
+            ]
+            if len(stem_matches) == 1:
+                return rel, stem_matches[0]
         elf_assets = [a for a in assets if str(a.get("name") or "").lower().endswith(".elf")]
         if expected_asset.lower().endswith(".elf") and len(elf_assets) == 1:
             return rel, elf_assets[0]

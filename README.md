@@ -37,13 +37,18 @@ Pre-built installer ELFs for all included profiles are published on the [Release
 | Profile (`PROFILE=`) | Release ELF | Homescreen App | Placement | Title ID / Port | Bundled Payload |
 |---|---|---|---|---|---|
 | `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE2.2` |
+| `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` | [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) `v1.4-PRE3.1` |
 | `ps5-linux` | `nano-loader-ps5-linux_vN.elf` | **PS5 Linux** | Media tab | `WKLN00001` / `18184` | [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) `v3.5.14` (`ps5-linux-loader` `14276a7` + patches) |
 | `elfldr` | `nano-loader-elfldr_vN.elf` | **ELF Loader** | Media tab | `WKEL00001` / `18185` | [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) `v0.28` (`0.0.0.0:9021`) |
+| `ftpsrv` | `nano-loader-ftpsrv_vN.elf` | **FTP Server** | Media tab | `WKFT00001` / `18186` | [ps5-payload-dev/ftpsrv](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (FTP on port `2121`) |
+| `websrv` | `nano-loader-websrv_vN.elf` | **Web Server** | Media tab | `WKWS00001` / `18187` | [ps5-payload-dev/websrv](https://github.com/ps5-payload-dev/websrv) `v0.34` (Homebrew web hub on port `8080`) |
+| `ps5-smbd` | `nano-loader-ps5-smbd_vN.elf` | **SMB Server** | Media tab | `WKSM00001` / `18188` | [Marice/ps5-smbd](https://github.com/Marice/ps5-smbd) `v0.3.0` (Windows SMB2/3 shares on port `445`, `ps5`/`ps5`) |
+| `web-file-manager` | `nano-loader-web-file-manager_vN.elf` | **File Manager** | Media tab | `WKFM00001` / `18189` | [owendswang/ps5-web-file-manager](https://github.com/owendswang/ps5-web-file-manager) `v1.17` (Web UI on port `8888`) |
+| `ps5save` | `nano-loader-ps5save_vN.elf` | **PS5Save** | Media tab | `WKSV00001` / `18190` | [heni0xyz/PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (USB save backup daemon via `/mnt/usb0/backup.conf`) |
 
 > **Compatibility note:**
 > - Do **not** launch **PS5 Linux** or **PSWloader** after **kstuff-ng** in the same boot — always launch OS loaders from a clean reboot.
-> - **ELF Loader** and **kstuff-ng** can coexist in the same boot (launching **ELF Loader** first is recommended).
+> - **ELF Loader**, **FTP Server**, **Web Server**, **SMB Server**, **File Manager**, and **PS5Save** all run standalone from a cold boot without `kstuff`. If you also want `kstuff-ng` in the same boot, launch utility daemons first (or send them through `ELF Loader`).
 
 ## Setup Instructions
 
@@ -56,7 +61,7 @@ You need an existing jailbreak to send the installer ELF.
 
 ## How to Use
 
-After the one-time install, launch the shortcut directly from the homescreen (**Games** tab for **kstuff-ng**; **Media** tab for **PSWloader**, **PS5 Linux**, and **ELF Loader**).
+After the one-time install, launch the shortcut directly from the homescreen (**Games** tab for **kstuff-ng**; **Media** tab for all other profiles).
 
 The browser stays intentionally blank during execution, starts the embedded payload automatically, and closes back to the homescreen. There is no `autoload.txt` or runtime payload configuration.
 
@@ -69,7 +74,7 @@ This project is a fork of [itsPLK/ps5-webkit-autoloader](https://github.com/itsP
 | **After the exploit** | Starts an `elfldr` daemon on port `9021` and loads payloads via Payload Manager or `autoload.txt` | Runs a one-shot embedded launcher per shortcut (no `autoload.txt` or Payload Manager; no open port except the optional `elfldr` profile on `0.0.0.0:9021`) |
 | **Homescreen identity** | `WebKit Autoloader` (`WKAL00001`, AppCache port `18181`) | Dedicated Title ID, loopback port, and custom icon per profile — coexists with upstream without overwriting it |
 | **Homescreen UX** | Browser UI with on-screen logs | Silent blank browser with automatic close back to Home, `SceShellCore` RAM guard, and Games-tab placement + RAM-only auto-hide for `kstuff-ng` |
-| **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | One pinned, SHA-256-verified ELF embedded per profile (`kstuff-ng`, `PSWloader`, `PS5 Linux`, `ELF Loader`, or custom profiles) |
+| **Payload choice** | Any ELF/BIN from USB, `/data/ps5_autoloader`, or Payload Manager | One pinned, SHA-256-verified ELF embedded per profile (`kstuff-ng`, `PSWloader`, `PS5 Linux`, `ELF Loader`, `FTP Server`, `Web Server`, `SMB Server`, `File Manager`, `PS5Save`, or custom profiles) |
 | **First install** | Already jailbroken, or PC host (`webkit-autoloader-host.py`/`.exe` + DNS) | Already jailbroken only (PC host path removed) |
 | **Releases** | Installer ELF + PC host (semver) | Installer ELFs only (`nano-loader-<profile>_v*.elf`) with independent sequential tags (`v1`, `v2`, ...) |
 
@@ -151,19 +156,19 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 
 ```json
 {
-  "id": "ftpsrv",
-  "app_name": "FTP Server",
-  "title_id": "WKFT00001",
-  "port": 18186,
-  "thread_name": "wkft.elf",
-  "elf_prefix": "nano-loader-ftpsrv",
+  "id": "klogsrv",
+  "app_name": "Kernel Log",
+  "title_id": "WKKL00001",
+  "port": 18191,
+  "thread_name": "wkkl.elf",
+  "elf_prefix": "nano-loader-klogsrv",
   "icon": "assets/icon.svg",
   "payload": {
-    "name": "ftpsrv",
-    "process_name": "ftpsrv.elf",
-    "repo": "ps5-payload-dev/ftpsrv",
-    "tag": "v0.14.3",
-    "asset": "ftpsrv-ps5.elf",
+    "name": "klogsrv",
+    "process_name": "klogsrv.elf",
+    "repo": "ps5-payload-dev/klogsrv",
+    "tag": "v0.9",
+    "asset": "klogsrv-ps5.elf",
     "sha256": "<64-char sha256>",
     "deduplicate": true
   }
@@ -174,12 +179,12 @@ Each file in `profiles/<name>.json` defines an independent PS5 homescreen shortc
 - **Optional homescreen behavior:**
   - `"hide_after_launch": true` — hides the shortcut in `SceShellUI` RAM after a confirmed launch until reboot (override at build time with `HIDE_AFTER_LAUNCH=0`).
   - `"display_location": 138` and `"sort_priority": 50` — places the shortcut in the **Games** tab first slot (override at build time with `DISPLAY_LOCATION=0 SORT_PRIORITY=0` to keep the default **Media** tab).
-- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, `kstuff-ng` `WKKS00001`/`18182`, `pswloader` `WKPW00001`/`18183`, `ps5-linux` `WKLN00001`/`18184`, and `elfldr` `WKEL00001`/`18185`.
+- **Reserved Title IDs and ports:** avoid colliding with upstream `WKAL00001`/`18181`, remote-loader `WKRL00001`/`18180`, and the included profiles (`WKKS00001`/`18182`, `WKPW00001`/`18183`, `WKLN00001`/`18184`, `WKEL00001`/`18185`, `WKFT00001`/`18186`, `WKWS00001`/`18187`, `WKSM00001`/`18188`, `WKFM00001`/`18189`, `WKSV00001`/`18190`).
 
 Then build your custom profile with:
 
 ```sh
-PROFILE=ftpsrv ./build_release.sh
+PROFILE=klogsrv ./build_release.sh
 ```
 
 ## Credits
@@ -187,11 +192,14 @@ PROFILE=ftpsrv ./build_release.sh
 * **[itsPLK](https://github.com/itsPLK)** — original [ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader) and [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader)
 * **[ufm42](https://github.com/ufm42)** — [Wobkot](https://github.com/ufm42/wobkot), the active userland, ROP, and Relapse base
 * **[soniciso1](https://github.com/soniciso1)**, **[ntfargo](https://github.com/ntfargo)** & contributors — [Relapse](https://github.com/soniciso1/relapse)
-* **[john-tornblom](https://github.com/john-tornblom)** — [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) and [elfldr](https://github.com/ps5-payload-dev/elfldr)
+* **[john-tornblom](https://github.com/john-tornblom)** — [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk), [elfldr](https://github.com/ps5-payload-dev/elfldr), [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), and [websrv](https://github.com/ps5-payload-dev/websrv)
 * **[EchoStretch](https://github.com/EchoStretch)** — [kstuff-ng](https://github.com/EchoStretch/kstuff-ng)
 * **[mr-Native](https://github.com/mr-Native)** — [PSWloader](https://github.com/mr-Native/PSWloader)
 * **[ps5-linux](https://github.com/ps5-linux/ps5-linux-loader)** & **[VivaLaVent](https://github.com/VivaLaVent/ps5-bazzite-deck)** — PS5 Linux loader
-* **[skimasklover](https://github.com/skimasklover/Relapse-RDR2-Fix)** & **[owendswang](https://github.com/owendswang/ps5-syslang)** — upstream references for the `SceShellCore` guard and `SceShellUI` thread bootstrap
+* **[Marice](https://github.com/Marice)** — [ps5-smbd](https://github.com/Marice/ps5-smbd)
+* **[owendswang](https://github.com/owendswang)** — [ps5-web-file-manager](https://github.com/owendswang/ps5-web-file-manager) and [ps5-syslang](https://github.com/owendswang/ps5-syslang) (`SceShellUI` thread bootstrap reference)
+* **[heni0xyz](https://github.com/heni0xyz)** — [PS5Save](https://github.com/heni0xyz/PS5Save)
+* **[skimasklover](https://github.com/skimasklover/Relapse-RDR2-Fix)** — upstream reference for the `SceShellCore` guard
 * See [ps5-webkit-remote-loader](https://github.com/itsPLK/ps5-webkit-remote-loader) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for runtime, toolchain, and third-party license notices.
 * Everyone else contributing to the PS5 homebrew scene.
 

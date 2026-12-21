@@ -1,0 +1,18 @@
+{
+  "id": "websrv",
+  "app_name": "Web Server",
+  "title_id": "WKWS00001",
+  "port": 18187,
+  "thread_name": "wkws.elf",
+  "elf_prefix": "nano-loader-websrv",
+  "icon": "assets/websrv-icon.svg",
+  "payload": {
+    "name": "websrv",
+    "process_name": "websrv.elf",
+    "repo": "ps5-payload-dev/websrv",
+    "tag": "v0.34",
+    "asset": "websrv-ps5.elf",
+    "sha256": "54730c867c6e1148536fdcb370e63a7762d989ea87b62488ad4caff64d43f263",
+    "deduplicate": true
+  }
+}

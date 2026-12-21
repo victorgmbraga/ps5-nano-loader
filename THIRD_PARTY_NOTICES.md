@@ -30,7 +30,27 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 
 ### `elfldr` (`profiles/elfldr.json`)
 - **Upstream & Corresponding Source:** [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) (pinned tag in `profiles/elfldr.json`)
-- **License:** `GPL-3.0`
+- **License:** `GPL-3.0-or-later`
+
+### `ftpsrv` (`profiles/ftpsrv.json`)
+- **Upstream & Corresponding Source:** [ps5-payload-dev/ftpsrv](https://github.com/ps5-payload-dev/ftpsrv) (pinned tag in `profiles/ftpsrv.json`)
+- **License:** `GPL-3.0-or-later`
+
+### `websrv` (`profiles/websrv.json`)
+- **Upstream & Corresponding Source:** [ps5-payload-dev/websrv](https://github.com/ps5-payload-dev/websrv) (pinned tag in `profiles/websrv.json`)
+- **License:** `GPL-3.0-or-later` (with `MIT`-licensed frontend assets)
+
+### `ps5-smbd` (`profiles/ps5-smbd.json`)
+- **Upstream & Corresponding Source:** [Marice/ps5-smbd](https://github.com/Marice/ps5-smbd) (pinned tag in `profiles/ps5-smbd.json`)
+- **License:** `GPL-3.0` (statically links `libsmb2` under `LGPL-2.1-or-later` and `libdcerpc` under `BSD-2-Clause`, Copyright (C) 2018 Ronnie Sahlberg)
+
+### `web-file-manager` (`profiles/web-file-manager.json`)
+- **Upstream & Corresponding Source:** [owendswang/ps5-web-file-manager](https://github.com/owendswang/ps5-web-file-manager) (pinned tag in `profiles/web-file-manager.json`)
+- **License:** `GPL-3.0-or-later` (bundles third-party libraries including GNU `libmicrohttpd` / `libsmb2` under `LGPL-2.1-or-later`, `NTFS-3G` under `GPL-2.0-or-later`, `curl` under the curl license — Copyright (c) 1996–2026 Daniel Stenberg and contributors, `yxml` under `MIT` — Copyright (c) 2013–2014 Yoran Heling, and Hermes bytecode metadata under `MIT` — Copyright (c) Meta Platforms, Inc. and affiliates; full permission notices are reproduced in the upstream repository)
+
+### `ps5save` (`profiles/ps5save.json`)
+- **Upstream & Corresponding Source:** [heni0xyz/PS5Save](https://github.com/heni0xyz/PS5Save) (pinned tag in `profiles/ps5save.json`)
+- **License:** `GPL-3.0-or-later`
 
 ### `pswloader` (`profiles/pswloader.json`) — Noncommercial Notice
 - **Upstream:** [mr-Native/PSWloader](https://github.com/mr-Native/PSWloader) (pinned tag in `profiles/pswloader.json`)

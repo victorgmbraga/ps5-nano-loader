@@ -37,10 +37,18 @@ def main():
     # 1. Checked-in profiles must validate cleanly and avoid upstream collisions.
     checked_in = profile_config.validate_all_profiles()
     checked_in_ids = {p["id"] for p in checked_in}
-    require("kstuff-ng" in checked_in_ids, "default kstuff-ng profile missing")
-    require("pswloader" in checked_in_ids, "pswloader profile missing")
-    require("ps5-linux" in checked_in_ids, "ps5-linux profile missing")
-    require("elfldr" in checked_in_ids, "elfldr profile missing")
+    for expected_id in (
+        "kstuff-ng",
+        "pswloader",
+        "ps5-linux",
+        "elfldr",
+        "ftpsrv",
+        "websrv",
+        "ps5-smbd",
+        "web-file-manager",
+        "ps5save",
+    ):
+        require(expected_id in checked_in_ids, f"{expected_id} profile missing")
 
     default = profile_config.load_profile("kstuff-ng", env={})
     require(default["app_name"] == "kstuff-ng", f"unexpected app_name: {default['app_name']}")
@@ -90,6 +98,41 @@ def main():
     require(elfldr["payload"]["repo"] == "ps5-payload-dev/elfldr", "unexpected elfldr repo")
     require(elfldr["payload"]["asset"] == "elfldr-ps5.elf", "unexpected elfldr asset")
     require(elfldr["payload"]["deduplicate"] is False, "elfldr should allow socksrv self-replacement")
+
+    ftpsrv = profile_config.load_profile("ftpsrv", env={})
+    require(ftpsrv["app_name"] == "FTP Server", f"unexpected app_name: {ftpsrv['app_name']}")
+    require(ftpsrv["title_id"] == "WKFT00001" and ftpsrv["port"] == 18186, "unexpected ftpsrv identity")
+    require(ftpsrv["elf_prefix"] == "nano-loader-ftpsrv", f"unexpected elf_prefix: {ftpsrv['elf_prefix']}")
+    require(ftpsrv["payload"]["repo"] == "ps5-payload-dev/ftpsrv", "unexpected ftpsrv repo")
+    require(ftpsrv["payload"]["asset"] == "ftpsrv-ps5.elf", "unexpected ftpsrv asset")
+
+    websrv = profile_config.load_profile("websrv", env={})
+    require(websrv["app_name"] == "Web Server", f"unexpected app_name: {websrv['app_name']}")
+    require(websrv["title_id"] == "WKWS00001" and websrv["port"] == 18187, "unexpected websrv identity")
+    require(websrv["elf_prefix"] == "nano-loader-websrv", f"unexpected elf_prefix: {websrv['elf_prefix']}")
+    require(websrv["payload"]["repo"] == "ps5-payload-dev/websrv", "unexpected websrv repo")
+    require(websrv["payload"]["asset"] == "websrv-ps5.elf", "unexpected websrv asset")
+
+    smbd = profile_config.load_profile("ps5-smbd", env={})
+    require(smbd["app_name"] == "SMB Server", f"unexpected app_name: {smbd['app_name']}")
+    require(smbd["title_id"] == "WKSM00001" and smbd["port"] == 18188, "unexpected ps5-smbd identity")
+    require(smbd["elf_prefix"] == "nano-loader-ps5-smbd", f"unexpected elf_prefix: {smbd['elf_prefix']}")
+    require(smbd["payload"]["repo"] == "Marice/ps5-smbd", "unexpected ps5-smbd repo")
+    require(smbd["payload"]["asset"] == "ps5-smbd.elf", "unexpected ps5-smbd asset")
+
+    wfm = profile_config.load_profile("web-file-manager", env={})
+    require(wfm["app_name"] == "File Manager", f"unexpected app_name: {wfm['app_name']}")
+    require(wfm["title_id"] == "WKFM00001" and wfm["port"] == 18189, "unexpected web-file-manager identity")
+    require(wfm["elf_prefix"] == "nano-loader-web-file-manager", f"unexpected elf_prefix: {wfm['elf_prefix']}")
+    require(wfm["payload"]["repo"] == "owendswang/ps5-web-file-manager", "unexpected web-file-manager repo")
+    require(wfm["payload"]["asset"] == "web-file-mgr-v1.17.elf", "unexpected web-file-manager asset")
+
+    ps5save = profile_config.load_profile("ps5save", env={})
+    require(ps5save["app_name"] == "PS5Save", f"unexpected app_name: {ps5save['app_name']}")
+    require(ps5save["title_id"] == "WKSV00001" and ps5save["port"] == 18190, "unexpected ps5save identity")
+    require(ps5save["elf_prefix"] == "nano-loader-ps5save", f"unexpected elf_prefix: {ps5save['elf_prefix']}")
+    require(ps5save["payload"]["repo"] == "heni0xyz/PS5Save", "unexpected ps5save repo")
+    require(ps5save["payload"]["asset"] == "backup.elf", "unexpected ps5save asset")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
     overridden = profile_config.load_profile(
@@ -401,6 +444,27 @@ def main():
         require(res_new["update_available"] is True and res_new["latest_tag"] == "v3.6.0", "expected update detected")
         md = check_updates.format_markdown([res_same, res_new])
         require("Up to date" in md and "Update available" in md, "unexpected markdown output")
+
+        # Multi-ELF release with a helper binary must still match version-stamped main ELF
+        mock_wfm_update = [
+            {
+                "tag_name": "v1.18",
+                "draft": False,
+                "html_url": "https://example.invalid/wfm-v1.18",
+                "published_at": "2026-12-31T00:00:00Z",
+                "assets": [
+                    {"name": "wfm-7zip-helper.elf", "digest": "sha256:" + "c" * 64},
+                    {"name": "web-file-mgr-v1.18.elf", "digest": "sha256:" + "d" * 64},
+                ],
+            }
+        ]
+        res_wfm = check_updates.compare_profile_release(wfm, mock_wfm_update)
+        require(
+            res_wfm["update_available"] is True
+            and res_wfm["latest_tag"] == "v1.18"
+            and res_wfm["latest_asset"] == "web-file-mgr-v1.18.elf",
+            f"multi-ELF versioned update detection failed: {res_wfm}",
+        )
 
         # Independent sequential versioning (v1, v2, v3, ... ignoring upstream semver tags)
         upstream_only = ["v0.8.4", "v0.9.0", "v0.9.1-17064f8", "v0.9.1-pre-8736bec", "v1-pre-abc1234", "vpswloader-2"]

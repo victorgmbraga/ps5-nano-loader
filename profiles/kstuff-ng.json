@@ -5,7 +5,7 @@
   "port": 18182,
   "thread_name": "wkks.elf",
   "elf_prefix": "nano-loader-kstuff-ng",
-  "icon": "assets/kstuff-ng-icon.png",
+  "icon": "assets/kstuff-ng-icon.svg",
   "display_location": 138,
   "sort_priority": 50,
   "hide_after_launch": true,
