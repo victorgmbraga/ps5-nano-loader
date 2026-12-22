@@ -79,14 +79,14 @@ Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) are published on the [
     <td align="center" width="33%">
       <img src="./assets/websrv-icon.svg" width="64" alt="Web Server" /><br>
       <b>Web Server</b><br>
-      <sub><a href="https://github.com/ps5-payload-dev/websrv">websrv</a> <code>v0.34</code></sub><br>
+      <sub><a href="https://github.com/ps5-payload-dev/websrv">websrv</a> <code>v0.35</code></sub><br>
       <sub>Homebrew web hub <code>:8080</code></sub><br>
       <sub><code>WKWS00001</code> &middot; <code>:18187</code></sub>
     </td>
     <td align="center" width="33%">
       <img src="./assets/web-file-manager-icon.svg" width="64" alt="File Manager" /><br>
       <b>File Manager</b><br>
-      <sub><a href="https://github.com/owendswang/ps5-web-file-manager">ps5-web-file-manager</a> <code>v1.17</code></sub><br>
+      <sub><a href="https://github.com/owendswang/ps5-web-file-manager">ps5-web-file-manager</a> <code>v1.18</code></sub><br>
       <sub>Web file manager <code>:8888</code></sub><br>
       <sub><code>WKFM00001</code> &middot; <code>:18189</code></sub>
     </td>
@@ -116,8 +116,8 @@ All three `kstuff-ng` variants share the exact same PS5 identity (`WKKS00001`, A
 | Variant (`PROFILE=`) | Release ELF | Homescreen Label | Sequential Payloads |
 |---|---|---|---|
 | `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `kstuff-shadowmount` | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta12` |
-| `kstuff-shadowmount-nanodns` | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta12` → [nanoDNS](https://github.com/drakmor/nanoDNS) `0.4` |
+| `kstuff-shadowmount` | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta13` |
+| `kstuff-shadowmount-nanodns` | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta13` → [nanoDNS](https://github.com/drakmor/nanoDNS) `0.4` |
 
 <details>
 <summary><i>Full profile &amp; release ELF reference</i></summary>
