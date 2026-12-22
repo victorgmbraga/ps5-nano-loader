@@ -41,7 +41,7 @@
       "repo": "drakmor/nanoDNS",
       "tag": "0.4",
       "asset": "nanodns.elf",
-      "sha256": "fcfb7d47c3b295560ea1603dc015f7c4950353ef0faca16428bd425680ef1fc5",
+      "sha256": "fea649cea7546eab716b571226fb3f7038f60087cf1fca24c33aa843c4761ab1",
       "deduplicate": true,
       "required": true
     }
