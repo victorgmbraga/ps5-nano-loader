@@ -11,10 +11,35 @@ function loadRunner(options = {}) {
   let relapseCalls = 0;
   let closeCalls = 0;
   let timeoutScheduled = 0;
+  let redirectedTo = null;
+  const fetchCalls = [];
+  const pendingTimers = [];
 
   const sandbox = {
     document: { title: '' },
-    setTimeout: () => { timeoutScheduled++; },
+    location: {
+      replace: (url) => { redirectedTo = url; },
+    },
+    fetch: options.fetch !== undefined ? options.fetch : (url, init) => {
+      fetchCalls.push({ url, init });
+      if (options.probeAlive) return Promise.resolve({ type: 'opaque' });
+      if (options.probeHang) return new Promise(() => {});
+      return Promise.reject(new TypeError('ECONNREFUSED'));
+    },
+    setTimeout: (fn, ms) => {
+      timeoutScheduled++;
+      const id = pendingTimers.length + 1;
+      pendingTimers.push({ id, fn, ms, cleared: false });
+      if (options.fireProbeTimeout && ms >= 500) {
+        Promise.resolve().then(() => {
+          if (!pendingTimers[id - 1].cleared) fn();
+        });
+      }
+      return id;
+    },
+    clearTimeout: (id) => {
+      if (pendingTimers[id - 1]) pendingTimers[id - 1].cleared = true;
+    },
     close: () => { closeCalls++; },
     WKAL_DISABLE_AUTORUN: true,
     WKAL_PAGE: options.page || { appName: 'kstuff-ng', payloadName: 'kstuff-ng', version: '0.9.1-test' },
@@ -44,7 +69,7 @@ function loadRunner(options = {}) {
   return {
     sandbox,
     run: () => sandbox.WKAL_RUN_AUTOLOADER(),
-    counts: () => ({ initCalls, relapseCalls, closeCalls, timeoutScheduled }),
+    counts: () => ({ initCalls, relapseCalls, closeCalls, timeoutScheduled, redirectedTo, fetchCalls }),
   };
 }
 
@@ -89,6 +114,70 @@ function loadRunner(options = {}) {
     const env = loadRunner({ noWobkot: true });
     await assert.rejects(env.run(), /unavailable/);
     assert.equal(env.counts().closeCalls, 0);
+  }
+
+  // Flow E: Web UI profile with daemon already listening -> direct redirect, no Wobkot/Relapse.
+  {
+    const env = loadRunner({
+      probeAlive: true,
+      noWobkot: true,
+      page: {
+        appName: 'File Manager',
+        payloadName: 'Web File Manager',
+        version: '2',
+        webUiUrl: 'http://127.0.0.1:8888/',
+        webUiProbeUrl: 'http://127.0.0.1:8888/icon0.png',
+      },
+    });
+    const res = await env.run();
+    assert.equal(res.skipped, true);
+    assert.equal(res.redirected, true);
+    assert.equal(env.counts().redirectedTo, 'http://127.0.0.1:8888/');
+    assert.equal(env.counts().initCalls, 0, 'Must not initialize Wobkot when Web UI is already running');
+    assert.equal(env.counts().relapseCalls, 0, 'Must not run Relapse when Web UI is already running');
+    assert.equal(env.counts().closeCalls, 0, 'Must not close browser when redirecting to Web UI');
+    assert.equal(env.counts().fetchCalls.length, 1);
+    assert.equal(env.counts().fetchCalls[0].url, 'http://127.0.0.1:8888/icon0.png');
+    assert.equal(env.counts().fetchCalls[0].init.mode, 'no-cors');
+  }
+
+  // Flow F: Web UI profile on cold boot (ECONNREFUSED) -> runs Wobkot/Relapse normally.
+  {
+    const env = loadRunner({
+      probeAlive: false,
+      page: {
+        appName: 'File Manager',
+        payloadName: 'Web File Manager',
+        version: '2',
+        webUiUrl: 'http://127.0.0.1:8888/',
+        webUiProbeUrl: 'http://127.0.0.1:8888/icon0.png',
+      },
+    });
+    const res = await env.run();
+    assert.equal(res.skipped, false);
+    assert.equal(env.counts().redirectedTo, null);
+    assert.equal(env.counts().initCalls, 1);
+    assert.equal(env.counts().relapseCalls, 1);
+    assert.equal(env.counts().closeCalls, 1);
+  }
+
+  // Flow G: Web UI probe timeout falls through to Wobkot without hanging.
+  {
+    const env = loadRunner({
+      probeHang: true,
+      fireProbeTimeout: true,
+      page: {
+        appName: 'Web Server',
+        payloadName: 'websrv',
+        version: '2',
+        webUiUrl: 'http://127.0.0.1:8080/',
+        webUiProbeUrl: 'http://127.0.0.1:8080/',
+      },
+    });
+    const res = await env.run();
+    assert.equal(res.skipped, false);
+    assert.equal(env.counts().redirectedTo, null);
+    assert.equal(env.counts().relapseCalls, 1);
   }
 
   // Modular AppCache build architecture:

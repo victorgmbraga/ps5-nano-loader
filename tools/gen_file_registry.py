@@ -94,7 +94,8 @@ def compress_entry(data):
     return comp, True
 
 
-def build_manifest(files, version, build_time, pointer_path, marker_path, app_name="PS5 Nano Loader"):
+def build_manifest(files, version, build_time, pointer_path, marker_path,
+                   app_name="PS5 Nano Loader", network_entries=None):
     """Cache the app, the stable pointer, then the version marker.
 
     The autoloader is packaged as one modular Wobkot application directory.
@@ -118,7 +119,11 @@ def build_manifest(files, version, build_time, pointer_path, marker_path, app_na
         "/install",
         "/clear-webkit-data",
         "/exit",
-
+    ]
+    for entry in (network_entries or ()):
+        if entry and entry not in lines:
+            lines.append(entry)
+    lines += [
         "",
         "FALLBACK:",
         "/ /index.html",
@@ -180,10 +185,13 @@ def main():
     files.sort(key=lambda f: f[0])
 
     # Write cache.appcache into the dist dir and include it in the registry
+    web_ui = profile.get("web_ui")
+    network_entries = [web_ui["origin"]] if web_ui else []
     manifest_path = os.path.join(dist_dir, "cache.appcache")
     with open(manifest_path, "w") as f:
         f.write(build_manifest(files, version, version_info["build_time"],
-                               pointer_path, marker_path, app_name=app_name))
+                               pointer_path, marker_path, app_name=app_name,
+                               network_entries=network_entries))
 
     files.append((f"/cache.appcache", manifest_path))
     files.sort(key=lambda f: f[0])

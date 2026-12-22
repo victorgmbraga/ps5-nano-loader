@@ -283,7 +283,19 @@ static void test_installed_scan_and_planning(const char *tmpdir, const ManagerMa
     assert(mkdir(dir, 0755) == 0);
     snprintf(file, sizeof(file), "%s/param.json", dir);
     write_file_str(file, "{\"titleId\":\"WKWS00001\",\"titleName\":\"Web Server\"}");
+    snprintf(file, sizeof(file), "%s/nano_meta.txt", dir);
+    write_file_str(file, "profile=websrv\nversion=11\ntitle_id=WKWS00001\napp_name=Web Server\nsuppress_app_ids=FAKE00000\n");
     assert(manager_write_meta(apps_root, &m->profiles[3], "12") == 0);
+    {
+        FILE *mf = fopen(file, "rb");
+        assert(mf != NULL);
+        char mbuf[512];
+        size_t mn = fread(mbuf, 1, sizeof(mbuf) - 1, mf);
+        fclose(mf);
+        mbuf[mn] = '\0';
+        assert(strstr(mbuf, "version=12\n") != NULL);
+        assert(strstr(mbuf, "suppress_app_ids=FAKE00000\n") != NULL);
+    }
 
     /* Plan update (force=0): must queue kstuff-shadowmount (legacy) + websrv (v12),
      * skip ftpsrv (already v14), and NOT overwrite kstuff-shadowmount with kstuff-ng. */

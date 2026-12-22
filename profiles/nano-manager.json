@@ -6,6 +6,12 @@
   "thread_name": "wkmn.elf",
   "elf_prefix": "nano-loader-nano-manager",
   "icon": "assets/nano-manager-icon.svg",
+  "web_ui": {
+    "port": 18199,
+    "path": "/",
+    "probe_path": "/api/status",
+    "auto_open": false
+  },
   "payload": {
     "name": "Nano Manager",
     "process_name": "wkmg.elf",

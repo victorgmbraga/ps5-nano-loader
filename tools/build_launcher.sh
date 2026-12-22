@@ -47,6 +47,8 @@ cp "$ROOT/launcher/shellui_hide_boot.S" "$WORK/shellui_hide_boot.S"
 cp "$ROOT/launcher/shellui_hide.ld" "$WORK/shellui_hide.ld"
 cp "$ROOT/include/shellui_hide.h" "$WORK/shellui_hide.h"
 cp "$ROOT/include/shellui_hide_shared.h" "$WORK/shellui_hide_shared.h"
+cp "$ROOT/src/app_suppress.c" "$WORK/app_suppress.c"
+cp "$ROOT/include/app_suppress.h" "$WORK/app_suppress.h"
 cp "$ROOT/src/browser_close.c" "$WORK/browser_close.c"
 cp "$ROOT/include/browser_close.h" "$WORK/browser_close.h"
 cp "$ROOT/include/wkali_profile.h" "$WORK/wkali_profile.h"
@@ -132,8 +134,16 @@ PY
 )"
 
 EXTRA_RUNNER_OBJS=""
+EXTRA_RUNNER_LIBS=""
 if [ "${PROFILE_HIDE_AFTER_LAUNCH:-0}" = "1" ]; then
-    EXTRA_RUNNER_OBJS="shellui_hide.o"
+    EXTRA_RUNNER_OBJS="${EXTRA_RUNNER_OBJS} shellui_hide.o"
+fi
+if [ -n "${PROFILE_SUPPRESS_APP_IDS:-}" ]; then
+    EXTRA_RUNNER_OBJS="${EXTRA_RUNNER_OBJS} app_suppress.o"
+    EXTRA_RUNNER_LIBS="${EXTRA_RUNNER_LIBS} -lSceAppInstUtil"
+fi
+if [ "${PROFILE_WEB_UI_AUTO_OPEN:-0}" = "1" ]; then
+    EXTRA_RUNNER_LIBS="${EXTRA_RUNNER_LIBS} -lSceSystemService"
 fi
 
 cat > "$WORK/Makefile" <<EOF
@@ -147,6 +157,7 @@ STUB_CFLAGS := --target=x86_64-sie-ps5 -fPIC -fvisibility=hidden -Os -Wall -Werr
                -fno-stack-protector -fno-jump-tables -fno-builtin \\
                -fno-asynchronous-unwind-tables
 EXTRA_RUNNER_OBJS := ${EXTRA_RUNNER_OBJS}
+EXTRA_RUNNER_LIBS := ${EXTRA_RUNNER_LIBS}
 PAYLOAD_ASSETS := ${PAYLOAD_ASSETS}
 
 all: launcher.elf
@@ -160,6 +171,8 @@ shellui_hide_stub.bin: shellui_hide_boot.o shellui_hide_hooks.o shellui_hide.ld
 shellui_hide.o: shellui_hide.c shellui_hide.h shellui_hide_shared.h shellui_hide_stub.bin
 	\$(CC) \$(CFLAGS) -c -o \$@ shellui_hide.c
 
+app_suppress.o: app_suppress.c app_suppress.h
+	\$(CC) \$(CFLAGS) -c -o \$@ app_suppress.c
 inflate.o: inflate.c inflate.h
 	\$(CC) \$(CFLAGS) -c -o \$@ inflate.c
 runner_plan.o: runner_plan.c runner_plan.h inflate.h
@@ -168,7 +181,7 @@ browser_close.o: browser_close.c browser_close.h
 	\$(CC) \$(CFLAGS) -c -o \$@ browser_close.c
 shellcore_guard.o: shellcore_guard.c shellcore_guard.h
 	\$(CC) \$(CFLAGS) -c -o \$@ shellcore_guard.c
-runner.o: runner.c wkali_profile.h runner_plan.h payload_table.h browser_close.h shellcore_guard.h shellui_hide.h shellui_hide_shared.h \$(PAYLOAD_ASSETS)
+runner.o: runner.c wkali_profile.h runner_plan.h payload_table.h app_suppress.h browser_close.h shellcore_guard.h shellui_hide.h shellui_hide_shared.h \$(PAYLOAD_ASSETS)
 	\$(CC) \$(CFLAGS) -c -o \$@ runner.c
 bootstrap.o: bootstrap.c runner.elf
 	\$(CC) \$(CFLAGS) -c -o \$@ bootstrap.c
@@ -182,7 +195,7 @@ notify.o: notify.c
 	\$(CC) \$(CFLAGS) -c -o \$@ notify.c
 
 runner.elf: runner.o runner_plan.o inflate.o browser_close.o shellcore_guard.o \$(EXTRA_RUNNER_OBJS) elfldr.o pt.o notify.o
-	\$(CC) -o \$@ \$^ -lSceUserService
+	\$(CC) -o \$@ \$^ -lSceUserService \$(EXTRA_RUNNER_LIBS)
 	\$(STRIP) \$@
 
 bootstrap.elf: bootstrap.o elfldr.o pt.o notify.o

@@ -16,6 +16,15 @@ All notable changes to this project will be documented in this file.
 * Added [FTP Server (`ftpsrv`)](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (`WKFT00001`, port `18186`), [Web Server (`websrv`)](https://github.com/ps5-payload-dev/websrv) `v0.35` (`WKWS00001`, port `18187`), [SMB Server (`ps5-smbd`)](https://github.com/Marice/ps5-smbd) `v0.3.0` (`WKSM00001`, port `18188`), [File Manager (`ps5-web-file-manager`)](https://github.com/owendswang/ps5-web-file-manager) `v1.18` (`WKFM00001`, port `18189`), and [PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (`WKSV00001`, port `18190`) profiles with custom SVG icons.
 
 ### Changed
+* Added unified single-shortcut Web UI routing (`web_ui`) and duplicate
+  upstream shortcut suppression (`suppress_app_ids`, `src/app_suppress.c`) for
+  **File Manager** (`:8888`, suppresses `FMGR88888`), **Web Server** (`:8080`,
+  suppresses `FAKE00000`), and **Nano Manager** (`:18199`, fast-path routing):
+  reopening the shortcut while the daemon is already listening redirects
+  straight to the Web UI without re-running Wobkot/Relapse, cold starts
+  automatically open the Web UI in a fresh browser window once the loopback
+  port comes up, and uninstalling via Nano Manager cleans up marker blocker
+  files automatically.
 * Added **PS5 Nano Loader Manager** (`nano-loader-manager_v*.elf`), its
   permanent homescreen shortcut profile **Nano Manager** (`profiles/nano-manager.json`,
   `WKMG00001`, port `18191`, `nano-loader-nano-manager_v*.elf` with custom SVG

@@ -4,6 +4,7 @@
   'use strict';
 
   var NR_GETUID = 24;
+  var WEB_UI_PROBE_TIMEOUT_MS = 600;
 
   function closeBrowser() {
     function tryClose() {
@@ -16,6 +17,34 @@
     }
     tryClose();
     try { if (typeof setTimeout === 'function') setTimeout(tryClose, 150); } catch (_) {}
+  }
+
+  function probeWebUi(probeUrl) {
+    if (!probeUrl || typeof fetch !== 'function') {
+      return Promise.resolve(false);
+    }
+    return new Promise(function (resolve) {
+      var settled = false;
+      var timer = null;
+      function finish(alive) {
+        if (settled) return;
+        settled = true;
+        if (timer !== null && typeof clearTimeout === 'function') {
+          try { clearTimeout(timer); } catch (_) {}
+        }
+        resolve(alive);
+      }
+      if (typeof setTimeout === 'function') {
+        timer = setTimeout(function () { finish(false); }, WEB_UI_PROBE_TIMEOUT_MS);
+      }
+      try {
+        fetch(probeUrl, { mode: 'no-cors', cache: 'no-store' })
+          .then(function () { finish(true); })
+          .catch(function () { finish(false); });
+      } catch (_) {
+        finish(false);
+      }
+    });
   }
 
   async function isJailbroken(chain) {
@@ -38,6 +67,18 @@
     if (typeof document !== 'undefined' && config.version) {
       document.title = appName + ' v' + config.version +
         (config.buildTime ? ' (built ' + config.buildTime + ')' : '');
+    }
+
+    // Fast path for Web UI profiles: if the daemon's HTTP interface is already
+    // listening on loopback, navigate directly to it without running Wobkot.
+    if (config.webUiUrl) {
+      var alive = await probeWebUi(config.webUiProbeUrl || config.webUiUrl);
+      if (alive) {
+        if (typeof location !== 'undefined' && typeof location.replace === 'function') {
+          location.replace(config.webUiUrl);
+        }
+        return { skipped: true, redirected: true };
+      }
     }
 
     var wobkot = window.wobkot;

@@ -144,6 +144,9 @@ def main():
     require(websrv["elf_prefix"] == "nano-loader-websrv", f"unexpected elf_prefix: {websrv['elf_prefix']}")
     require(websrv["payload"]["repo"] == "ps5-payload-dev/websrv", "unexpected websrv repo")
     require(websrv["payload"]["asset"] == "websrv-ps5.elf", "unexpected websrv asset")
+    require(websrv["web_ui"] and websrv["web_ui"]["port"] == 8080 and websrv["web_ui"]["auto_open"] is True,
+            "websrv must configure web_ui on :8080 with auto_open")
+    require(websrv["suppress_app_ids"] == ["FAKE00000"], "websrv must suppress duplicate FAKE00000 shortcut")
 
     smbd = profile_config.load_profile("ps5-smbd", env={})
     require(smbd["app_name"] == "SMB Server", f"unexpected app_name: {smbd['app_name']}")
@@ -158,6 +161,14 @@ def main():
     require(wfm["elf_prefix"] == "nano-loader-web-file-manager", f"unexpected elf_prefix: {wfm['elf_prefix']}")
     require(wfm["payload"]["repo"] == "owendswang/ps5-web-file-manager", "unexpected web-file-manager repo")
     require(wfm["payload"]["asset"] == "web-file-mgr-v1.18.elf", "unexpected web-file-manager asset")
+    require(
+        wfm["web_ui"]
+        and wfm["web_ui"]["port"] == 8888
+        and wfm["web_ui"]["probe_url"] == "http://127.0.0.1:8888/icon0.png"
+        and wfm["web_ui"]["auto_open"] is True,
+        "web-file-manager must configure web_ui on :8888 with auto_open",
+    )
+    require(wfm["suppress_app_ids"] == ["FMGR88888"], "web-file-manager must suppress duplicate FMGR88888 shortcut")
 
     ps5save = profile_config.load_profile("ps5save", env={})
     require(ps5save["app_name"] == "PS5Save", f"unexpected app_name: {ps5save['app_name']}")
@@ -174,6 +185,14 @@ def main():
     require(nm["payload"]["source"] == "local", "nano-manager must embed built manager.elf locally")
     require(nm["payload"]["process_name"] == "wkmg.elf", "unexpected nano-manager process_name")
     require(nm["payload"]["deduplicate"] is False, "nano-manager must allow manager self-replacement")
+    require(
+        nm["web_ui"]
+        and nm["web_ui"]["port"] == 18199
+        and nm["web_ui"]["probe_url"] == "http://127.0.0.1:18199/api/status"
+        and nm["web_ui"]["auto_open"] is False,
+        "nano-manager must configure fast-path web_ui routing on :18199 without duplicate auto_open",
+    )
+    require(nm["suppress_app_ids"] == [], "nano-manager should not suppress any external Title ID")
 
     # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
     overridden = profile_config.load_profile(
@@ -207,6 +226,13 @@ def main():
             "port": 19183,
             "thread_name": "wkft.elf",
             "icon": "assets/icon.svg",
+            "web_ui": {
+                "port": 19888,
+                "path": "/",
+                "probe_path": "/health",
+                "auto_open": True,
+            },
+            "suppress_app_ids": ["FMGR88888"],
             "payload": {
                 "name": "ftpsrv",
                 "process_name": "ftpsrv.elf",
@@ -257,6 +283,11 @@ def main():
             "#define WKAL_DISPLAY_LOCATION 0",
             "#define WKAL_SORT_PRIORITY 0",
             "#define WKAL_HIDE_AFTER_LAUNCH 0",
+            "#define WKAL_WEB_UI_PORT 19888",
+            '#define WKAL_WEB_UI_URL "http://127.0.0.1:19888/"',
+            "#define WKAL_WEB_UI_AUTO_OPEN 1",
+            "#define WKAL_HAS_SUPPRESS_APP_IDS 1",
+            '#define WKAL_SUPPRESS_APP_IDS "FMGR88888"',
         ):
             require(snippet in hdr, f"missing in generated wkali_profile.h: {snippet}")
 
@@ -322,6 +353,8 @@ def main():
         require('appName: "FTP & Tools \'26"' in page_html, "JS appName missing in autoloader index")
         require('payloadName: "ftpsrv"' in page_html, "JS payloadName missing in autoloader index")
         require('ELFLDR_ELF: "shared/ftpsrv-launcher.elf"' in page_html, "custom launcher filename missing")
+        require('webUiUrl: "http://127.0.0.1:19888/"' in page_html, "webUiUrl missing in autoloader index")
+        require('webUiProbeUrl: "http://127.0.0.1:19888/health"' in page_html, "webUiProbeUrl missing in autoloader index")
         require("kstuff-ng" not in page_html, "kstuff-ng leaked into custom profile page")
 
         stage_dir = os.path.join(tmp, "dist")
@@ -344,6 +377,7 @@ def main():
             manifest = f.read()
         require("# FTP & Tools '26 v0.9.1-test" in manifest, "custom app_name missing from AppCache manifest")
         require("/app/0.9.1-test/shared/ftpsrv-launcher.elf" in manifest, "custom launcher missing from manifest")
+        require("\nhttp://127.0.0.1:19888/\n" in manifest, "web_ui origin missing from AppCache NETWORK section")
 
         # 2b. Multi-payload combo profile + variant_of validation and download_deps.sh
         payload2_bytes = b"\x7fELFdummy-second-payload"
@@ -462,6 +496,34 @@ def main():
         expect_profile_error(
             lambda: profile_config.load_profile(write_variant("bad_sort.json", lambda d: d.update(sort_priority=1000)), env={}),
             "out-of-range sort_priority",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(
+                write_variant("bad_webui_same_port.json", lambda d: d.update(web_ui={"port": 19183})),
+                env={},
+            ),
+            "web_ui port colliding with AppCache port",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(
+                write_variant("bad_webui_path.json", lambda d: d.update(web_ui={"port": 19888, "path": "no-slash"})),
+                env={},
+            ),
+            "web_ui path without leading slash",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(
+                write_variant("bad_suppress_own.json", lambda d: d.update(suppress_app_ids=["WKFT00001"])),
+                env={},
+            ),
+            "suppress_app_ids targeting own title_id",
+        )
+        expect_profile_error(
+            lambda: profile_config.load_profile(
+                write_variant("bad_suppress_reserved.json", lambda d: d.update(suppress_app_ids=["WKAL00001"])),
+                env={},
+            ),
+            "suppress_app_ids targeting reserved upstream title_id",
         )
         expect_profile_error(
             lambda: profile_config.load_profile(

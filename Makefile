@@ -14,7 +14,7 @@ LIBS := $(TARGET)/lib/libmicrohttpd.a -L$(TARGET)/lib -lpthread \
 # The shared installer helper follows symlinks while clearing WebKit data;
 # use the hardened product-specific cleaner instead.
 COMMON_SRCS := $(filter-out $(INSTALLER_COMMON)/webkit_cleaner.c,$(INSTALLER_COMMON_SRCS))
-SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c src/browser_close.c $(COMMON_SRCS)
+SRCS := src/main.c src/http_server.c src/http_policy.c src/webkit_cleaner.c src/browser_close.c src/app_suppress.c $(COMMON_SRCS)
 ELF := installer.elf
 MANAGER_ELF := manager.elf
 
@@ -85,6 +85,7 @@ test:
 	$(PYTHON) tools/test_http_policy.py
 	$(PYTHON) tools/test_webkit_cleaner.py
 	$(PYTHON) tools/test_browser_close.py
+	$(PYTHON) tools/test_app_suppress.py
 	$(PYTHON) tools/test_combo_runner.py
 	$(PYTHON) tools/test_shellcore_guard.py
 	$(PYTHON) tools/test_shellui_hide.py
@@ -122,7 +123,7 @@ $(PAYLOAD_BINS): $(PAYLOAD_DEPS_STAMP)
 	@test -s $@ || ./tools/download_deps.sh
 	@test -s $@
 
-$(PAYLOAD_LAUNCHER): $(PAYLOAD_BINS) $(PROFILE_HEADER) $(INSTALLER_COMMON)/inflate.c $(INSTALLER_COMMON)/inflate.h launcher/bootstrap.c launcher/runner.c launcher/runner_plan.c include/runner_plan.h launcher/shellcore_guard.c include/shellcore_guard.h launcher/shellui_hide.c launcher/shellui_hide_hooks.c launcher/shellui_hide_boot.S launcher/shellui_hide.ld include/shellui_hide.h include/shellui_hide_shared.h src/browser_close.c include/browser_close.h tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
+$(PAYLOAD_LAUNCHER): $(PAYLOAD_BINS) $(PROFILE_HEADER) $(INSTALLER_COMMON)/inflate.c $(INSTALLER_COMMON)/inflate.h launcher/bootstrap.c launcher/runner.c launcher/runner_plan.c include/runner_plan.h launcher/shellcore_guard.c include/shellcore_guard.h launcher/shellui_hide.c launcher/shellui_hide_hooks.c launcher/shellui_hide_boot.S launcher/shellui_hide.ld include/shellui_hide.h include/shellui_hide_shared.h src/app_suppress.c include/app_suppress.h src/browser_close.c include/browser_close.h tools/build_launcher.sh $(wildcard third_party/ps5-elfldr/*.c third_party/ps5-elfldr/*.h)
 	./tools/build_launcher.sh
 
 # Homescreen page: the profile's payload is embedded in the one-shot launcher,
@@ -173,6 +174,7 @@ MANAGER_SRCS := \
 	manager/dns_fallback.c \
 	manager/dns_fallback_ps5.c \
 	manager/ps5_exec.c \
+	src/app_suppress.c \
 	src/browser_close.c \
 	$(INSTALLER_COMMON)/ps5_launcher.c \
 	$(INSTALLER_COMMON)/log.c \
@@ -204,7 +206,7 @@ $(MANAGER_HTML_H) $(MANAGER_CA_H): frontend/manager/index.html $(wildcard assets
 
 manager: $(MANAGER_ELF)
 
-$(MANAGER_ELF): version-header $(MANAGER_HTML_H) $(MANAGER_CA_H) $(MANAGER_SRCS) $(wildcard manager/*.h) include/browser_close.h
+$(MANAGER_ELF): version-header $(MANAGER_HTML_H) $(MANAGER_CA_H) $(MANAGER_SRCS) $(wildcard manager/*.h) include/app_suppress.h include/browser_close.h
 	$(CC) $(MANAGER_CFLAGS) $(MANAGER_LDFLAGS) -o $@ $(MANAGER_SRCS) $(MANAGER_LIBS)
 	$(STRIP) $@
 

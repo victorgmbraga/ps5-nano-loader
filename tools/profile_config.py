@@ -35,6 +35,7 @@ PROFILES_DIR = os.path.join(REPO, "profiles")
 PROFILE_HEADER = os.path.join(REPO, "include", "wkali_profile.h")
 DEFAULT_PROFILE = "kstuff-ng"
 MAX_COMBO_PAYLOADS = 8
+MAX_SUPPRESS_APP_IDS = 4
 
 # Reserved upstream identities that checked-in fork profiles must never collide with:
 # - itsPLK/ps5-webkit-autoloader: WKAL00001 on 127.0.0.1:18181
@@ -357,6 +358,83 @@ def _normalize_payload(raw_payload, idx, profile_id, app_name, deps_dir, base_di
     }
 
 
+def _parse_web_ui(raw_web_ui, appcache_port, profile_id):
+    if raw_web_ui is None:
+        return None
+    if not isinstance(raw_web_ui, dict):
+        raise ProfileError(f"Profile {profile_id!r} 'web_ui' must be a JSON object")
+
+    port_raw = raw_web_ui.get("port")
+    try:
+        if isinstance(port_raw, bool):
+            raise ValueError("bool is not a valid port")
+        ui_port = int(port_raw)
+    except (TypeError, ValueError) as exc:
+        raise ProfileError(f"Invalid web_ui.port {port_raw!r}") from exc
+    if not (1024 <= ui_port <= 65535):
+        raise ProfileError(f"web_ui.port {ui_port} out of range (expected 1024..65535)")
+    if ui_port == appcache_port:
+        raise ProfileError(
+            f"Profile {profile_id!r} web_ui.port ({ui_port}) must differ from AppCache port"
+        )
+
+    def _check_path(raw_val, default_val, field_name):
+        val = default_val if raw_val is None else raw_val
+        if not isinstance(val, str):
+            raise ProfileError(f"{field_name} must be a string")
+        val = val.strip()
+        if not val.startswith("/") or len(val) > 128:
+            raise ProfileError(f"{field_name} must start with '/' and be <= 128 chars (got {val!r})")
+        if RE_CONTROL.search(val) or any(ch.isspace() for ch in val):
+            raise ProfileError(f"{field_name} must not contain whitespace or control characters")
+        return val
+
+    path = _check_path(raw_web_ui.get("path"), "/", "web_ui.path")
+    probe_path = _check_path(raw_web_ui.get("probe_path"), path, "web_ui.probe_path")
+    auto_open = _parse_bool(raw_web_ui.get("auto_open", True), "web_ui.auto_open")
+    origin = f"http://127.0.0.1:{ui_port}/"
+    return {
+        "port": ui_port,
+        "path": path,
+        "probe_path": probe_path,
+        "auto_open": auto_open,
+        "origin": origin,
+        "url": f"http://127.0.0.1:{ui_port}{path}",
+        "probe_url": f"http://127.0.0.1:{ui_port}{probe_path}",
+    }
+
+
+def _parse_suppress_app_ids(raw_ids, own_title_id, profile_id):
+    if raw_ids is None:
+        return []
+    if not isinstance(raw_ids, list) or len(raw_ids) > MAX_SUPPRESS_APP_IDS:
+        raise ProfileError(
+            f"Profile {profile_id!r} 'suppress_app_ids' must be a list of at most {MAX_SUPPRESS_APP_IDS} Title IDs"
+        )
+    out = []
+    seen = set()
+    for item in raw_ids:
+        if not isinstance(item, str):
+            raise ProfileError(f"Profile {profile_id!r} suppress_app_ids entries must be strings")
+        tid = item.strip()
+        if not RE_TITLE_ID.match(tid):
+            raise ProfileError(
+                f"Invalid suppress_app_ids entry {tid!r}; expected 9 uppercase alphanumeric chars"
+            )
+        if tid == own_title_id:
+            raise ProfileError(
+                f"Profile {profile_id!r} cannot include its own title_id {tid} in suppress_app_ids"
+            )
+        if tid in RESERVED_UPSTREAM_TITLE_IDS:
+            raise ProfileError(
+                f"Profile {profile_id!r} suppress_app_ids cannot target reserved {tid} ({RESERVED_UPSTREAM_TITLE_IDS[tid]})"
+            )
+        if tid not in seen:
+            seen.add(tid)
+            out.append(tid)
+    return out
+
+
 def load_profile(profile_spec=None, env=None):
     """Load, apply env overrides, validate, and normalize a build profile."""
     env = os.environ if env is None else env
@@ -459,6 +537,9 @@ def load_profile(profile_spec=None, env=None):
     )
     hide_after_launch = _parse_bool(hide_raw, "hide_after_launch")
 
+    web_ui = _parse_web_ui(raw.get("web_ui"), port, profile_id)
+    suppress_app_ids = _parse_suppress_app_ids(raw.get("suppress_app_ids"), title_id, profile_id)
+
     deps_dir = os.path.join(REPO, "build", "deps", profile_id)
     launcher_name = f"{profile_id}-launcher.elf"
     launcher_bin = os.path.join(deps_dir, launcher_name)
@@ -500,6 +581,8 @@ def load_profile(profile_spec=None, env=None):
         "display_location": display_location,
         "sort_priority": sort_priority,
         "hide_after_launch": hide_after_launch,
+        "web_ui": web_ui,
+        "suppress_app_ids": suppress_app_ids,
         "deps_dir": deps_dir,
         "deps_stamp": deps_stamp,
         "launcher_name": launcher_name,
@@ -517,6 +600,8 @@ def c_string(value):
 
 def header_text(profile):
     payload = profile["payload"]
+    web_ui = profile.get("web_ui")
+    suppress_csv = ",".join(profile.get("suppress_app_ids") or [])
     return (
         "#pragma once\n"
         "/* Auto-generated by tools/profile_config.py - do not edit. */\n"
@@ -533,6 +618,11 @@ def header_text(profile):
         f'#define WKAL_DISPLAY_LOCATION {profile["display_location"] or 0}\n'
         f'#define WKAL_SORT_PRIORITY {profile["sort_priority"] or 0}\n'
         f'#define WKAL_HIDE_AFTER_LAUNCH {1 if profile["hide_after_launch"] else 0}\n'
+        f'#define WKAL_WEB_UI_PORT {web_ui["port"] if web_ui else 0}\n'
+        f'#define WKAL_WEB_UI_URL {c_string(web_ui["url"] if web_ui else "")}\n'
+        f'#define WKAL_WEB_UI_AUTO_OPEN {1 if (web_ui and web_ui["auto_open"]) else 0}\n'
+        f'#define WKAL_HAS_SUPPRESS_APP_IDS {1 if suppress_csv else 0}\n'
+        f'#define WKAL_SUPPRESS_APP_IDS {c_string(suppress_csv)}\n'
     )
 
 
@@ -558,6 +648,8 @@ def sync_profile_header(profile=None, dest=PROFILE_HEADER):
 def flat_fields(profile):
     payload = profile["payload"]
     payload_dests = [p["dest"] for p in profile["payloads"]]
+    web_ui = profile.get("web_ui")
+    suppress_csv = ",".join(profile.get("suppress_app_ids") or [])
     return {
         "id": profile["id"],
         "variant_of": profile["variant_of"],
@@ -572,6 +664,12 @@ def flat_fields(profile):
         "sort_priority": str(profile["sort_priority"] or 0),
         "home_placement": "1" if (profile["display_location"] or profile["sort_priority"]) else "0",
         "hide_after_launch": "1" if profile["hide_after_launch"] else "0",
+        "web_ui_port": str(web_ui["port"] if web_ui else 0),
+        "web_ui_url": web_ui["url"] if web_ui else "",
+        "web_ui_probe_url": web_ui["probe_url"] if web_ui else "",
+        "web_ui_origin": web_ui["origin"] if web_ui else "",
+        "web_ui_auto_open": "1" if (web_ui and web_ui["auto_open"]) else "0",
+        "suppress_app_ids": suppress_csv,
         "deps_dir": profile["deps_dir"],
         "deps_stamp": profile["deps_stamp"],
         "launcher_name": profile["launcher_name"],
@@ -608,6 +706,8 @@ def make_vars_text(profile):
         f"PROFILE_DISPLAY_LOCATION := {mk_escape(fields['display_location'])}\n"
         f"PROFILE_SORT_PRIORITY := {mk_escape(fields['sort_priority'])}\n"
         f"PROFILE_HOME_PLACEMENT := {mk_escape(fields['home_placement'])}\n"
+        f"PROFILE_WEB_UI_AUTO_OPEN := {mk_escape(fields['web_ui_auto_open'])}\n"
+        f"PROFILE_SUPPRESS_APP_IDS := {mk_escape(fields['suppress_app_ids'])}\n"
     )
 
 
@@ -700,6 +800,13 @@ def validate_all_profiles(profiles_dir=PROFILES_DIR):
             if p[field] != base[field]:
                 raise ProfileError(
                     f"Variant {pid!r} {field}={p[field]!r} must match base profile {base_id!r} ({base[field]!r})"
+                )
+
+    for p in loaded:
+        for sup_tid in p.get("suppress_app_ids") or []:
+            if sup_tid in seen_title_ids:
+                raise ProfileError(
+                    f"Profile {p['id']!r} suppress_app_ids entry {sup_tid} collides with profile {seen_title_ids[sup_tid]!r}"
                 )
 
     return loaded

@@ -6,6 +6,15 @@
   "thread_name": "wkfm.elf",
   "elf_prefix": "nano-loader-web-file-manager",
   "icon": "assets/web-file-manager-icon.svg",
+  "web_ui": {
+    "port": 8888,
+    "path": "/",
+    "probe_path": "/icon0.png",
+    "auto_open": true
+  },
+  "suppress_app_ids": [
+    "FMGR88888"
+  ],
   "payload": {
     "name": "Web File Manager",
     "process_name": "web-file-mgr.elf",

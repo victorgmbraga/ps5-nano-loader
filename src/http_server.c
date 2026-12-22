@@ -11,6 +11,7 @@
 #include <microhttpd.h>
 
 #include "wkali.h"
+#include "app_suppress.h"
 #include "http_server.h"
 #include "http_policy.h"
 #include "file_registry.h"
@@ -73,6 +74,9 @@ static void write_nano_install_meta(void) {
         return;
     fprintf(f, "profile=%s\nversion=%s\ntitle_id=%s\napp_name=%s\n",
             WKAL_PROFILE_ID, WKAL_FULL_VERSION, WKAL_TITLE_ID, WKAL_APP_NAME);
+#if WKAL_HAS_SUPPRESS_APP_IDS
+    fprintf(f, "suppress_app_ids=%s\n", WKAL_SUPPRESS_APP_IDS);
+#endif
     fclose(f);
 }
 
@@ -171,6 +175,16 @@ enum MHD_Result http_on_request(void *cls, struct MHD_Connection *conn,
         int err = installer_install_app_if_needed();
         if (err == 0) {
             write_nano_install_meta();
+#if WKAL_HAS_SUPPRESS_APP_IDS
+            if (wkal_suppress_apply("/user/app", WKAL_SUPPRESS_APP_IDS,
+                                    WKAL_TITLE_ID, wkal_suppress_ps5_uninstall) == 0) {
+                installer_log("[WKALI] Suppressed duplicate shortcut(s): %s\n",
+                              WKAL_SUPPRESS_APP_IDS);
+            } else {
+                installer_log("[WKALI] Warning: could not suppress duplicate shortcut(s): %s\n",
+                              WKAL_SUPPRESS_APP_IDS);
+            }
+#endif
 #if (WKAL_DISPLAY_LOCATION > 0 || WKAL_SORT_PRIORITY > 0)
             int hp_rc = wkal_home_placement_apply(WKAL_TITLE_ID,
                                                   WKAL_DISPLAY_LOCATION,

@@ -40,6 +40,26 @@
 #define WKAL_SORT_PRIORITY 0
 #endif
 
+#ifndef WKAL_WEB_UI_PORT
+#define WKAL_WEB_UI_PORT 0
+#endif
+
+#ifndef WKAL_WEB_UI_URL
+#define WKAL_WEB_UI_URL ""
+#endif
+
+#ifndef WKAL_WEB_UI_AUTO_OPEN
+#define WKAL_WEB_UI_AUTO_OPEN 0
+#endif
+
+#ifndef WKAL_HAS_SUPPRESS_APP_IDS
+#define WKAL_HAS_SUPPRESS_APP_IDS 0
+#endif
+
+#ifndef WKAL_SUPPRESS_APP_IDS
+#define WKAL_SUPPRESS_APP_IDS ""
+#endif
+
 /* Process identity — used to kill stale installer instances on startup */
 #ifndef WKALI_THREAD_NAME
 #define WKALI_THREAD_NAME "wkks.elf"

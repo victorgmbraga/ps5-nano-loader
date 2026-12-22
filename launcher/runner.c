@@ -41,7 +41,37 @@
 #define WKAL_HIDE_AFTER_LAUNCH 0
 #endif
 
+#ifndef WKAL_WEB_UI_PORT
+#define WKAL_WEB_UI_PORT 0
+#endif
+
+#ifndef WKAL_WEB_UI_URL
+#define WKAL_WEB_UI_URL ""
+#endif
+
+#ifndef WKAL_WEB_UI_AUTO_OPEN
+#define WKAL_WEB_UI_AUTO_OPEN 0
+#endif
+
+#ifndef WKAL_HAS_SUPPRESS_APP_IDS
+#define WKAL_HAS_SUPPRESS_APP_IDS 0
+#endif
+
+#ifndef WKAL_SUPPRESS_APP_IDS
+#define WKAL_SUPPRESS_APP_IDS ""
+#endif
+
+#if WKAL_WEB_UI_AUTO_OPEN && (WKAL_WEB_UI_PORT > 0)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#endif
+
 #include "asset.h"
+#if WKAL_HAS_SUPPRESS_APP_IDS
+#include "app_suppress.h"
+#endif
 #include "browser_close.h"
 #include "elfldr.h"
 #include "log.h"
@@ -120,6 +150,55 @@ static void wait_for_browser_settle(void) {
   }
 }
 
+#if WKAL_WEB_UI_AUTO_OPEN && (WKAL_WEB_UI_PORT > 0)
+extern int sceUserServiceInitialize(const void *params);
+extern int sceSystemServiceLaunchWebBrowser(const char *uri);
+
+static int wait_for_loopback_port(unsigned short port, unsigned int timeout_ms) {
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#if defined(__FreeBSD__) || defined(__DragonFly__) || \
+    defined(__APPLE__) || defined(__PROSPERO__)
+  addr.sin_len = sizeof(addr);
+#endif
+
+  unsigned int elapsed = 0;
+  while (elapsed <= timeout_ms) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd >= 0) {
+      struct timeval tv = {.tv_sec = 0, .tv_usec = 500000};
+      (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+      if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+        close(fd);
+        return 1;
+      }
+      close(fd);
+    }
+    ps5_sleep_ms(100u);
+    elapsed += 100u;
+  }
+  return 0;
+}
+
+static void open_web_ui(void) {
+  if (!wait_for_loopback_port((unsigned short)WKAL_WEB_UI_PORT, 6000u)) {
+    LOG_PUTS("runner: Web UI port did not come up in time");
+    return;
+  }
+  /* Let the HTTP daemon finish initializing after listen() and ensure ShellUI
+   * is cleanly settled before opening a fresh WebKit browser window. */
+  ps5_sleep_ms(200u);
+  int user_prio = 256;
+  (void)sceUserServiceInitialize(&user_prio);
+  if (sceSystemServiceLaunchWebBrowser(WKAL_WEB_UI_URL) != 0) {
+    LOG_PUTS("runner: failed to launch Web UI browser");
+  }
+}
+#endif
+
 int main(void) {
   pid_t mypid = getpid();
 
@@ -143,10 +222,21 @@ int main(void) {
 #if WKAL_HIDE_AFTER_LAUNCH
     (void)wkal_shellui_hide_apply(WKAL_TITLE_ID);
 #endif
+#if WKAL_WEB_UI_AUTO_OPEN && (WKAL_WEB_UI_PORT > 0)
+    wait_for_browser_settle();
+    open_web_ui();
+#endif
     return 0;
   }
 
   wait_for_browser_settle();
+
+#if WKAL_HAS_SUPPRESS_APP_IDS
+  /* Prevent upstream daemons from installing a duplicate homescreen shortcut
+   * alongside this unified shortcut. */
+  (void)wkal_suppress_apply("/user/app", WKAL_SUPPRESS_APP_IDS,
+                            WKAL_TITLE_ID, wkal_suppress_ps5_uninstall);
+#endif
 
   int payload_ok = wkal_runner_execute(wkal_runner_payloads,
                                        WKAL_RUNNER_PAYLOAD_COUNT,
@@ -157,6 +247,12 @@ int main(void) {
    * payload is confirmed up, so a failed launch leaves the tile visible. */
   if (payload_ok) {
     (void)wkal_shellui_hide_apply(WKAL_TITLE_ID);
+  }
+#endif
+
+#if WKAL_WEB_UI_AUTO_OPEN && (WKAL_WEB_UI_PORT > 0)
+  if (payload_ok) {
+    open_web_ui();
   }
 #endif
 

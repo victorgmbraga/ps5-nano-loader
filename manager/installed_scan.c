@@ -108,10 +108,32 @@ int manager_write_meta(const char *apps_root,
     char meta_path[320];
     snprintf(meta_path, sizeof(meta_path), "%s/%s/sce_sys/nano_meta.txt",
              apps_root, p->title_id);
+
+    /* Preserve suppress_app_ids written by the profile's own installer ELF. */
+    char suppress_ids[64] = "";
+    char prev[1024];
+    size_t prev_len = 0;
+    if (read_small_file(meta_path, prev, sizeof(prev), &prev_len) == 0 && prev_len > 0) {
+        char *line = prev;
+        while (line && *line) {
+            char *next = strchr(line, '\n');
+            if (next) *next++ = '\0';
+            trim_crlf(line);
+            if (strncmp(line, "suppress_app_ids=", 17) == 0 && line[17] != '\0') {
+                snprintf(suppress_ids, sizeof(suppress_ids), "%s", line + 17);
+                break;
+            }
+            line = next;
+        }
+    }
+
     FILE *f = fopen(meta_path, "wb");
     if (!f) return -1;
     int rc = fprintf(f, "profile=%s\nversion=%s\ntitle_id=%s\napp_name=%s\n",
                      p->id, version, p->title_id, p->app_name);
+    if (rc >= 0 && suppress_ids[0] != '\0') {
+        rc = fprintf(f, "suppress_app_ids=%s\n", suppress_ids);
+    }
     if (fclose(f) != 0 || rc < 0) return -1;
     return 0;
 }

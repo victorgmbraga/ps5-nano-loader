@@ -14,6 +14,7 @@
 
 #include <ps5/kernel.h>
 
+#include "app_suppress.h"
 #include "elfldr.h"
 #include "installer_support.h"
 #include "manager.h"
@@ -214,6 +215,47 @@ static int remove_tree_no_symlinks(const char *path, int depth) {
     return err;
 }
 
+static void read_meta_suppress_ids(const char *apps_root,
+                                   const char *title_id,
+                                   char *out,
+                                   size_t out_cap) {
+    if (!out || out_cap == 0) return;
+    out[0] = '\0';
+
+    char meta_path[320];
+    snprintf(meta_path, sizeof(meta_path), "%s/%s/sce_sys/nano_meta.txt",
+             apps_root, title_id);
+    FILE *f = fopen(meta_path, "rb");
+    if (f) {
+        char buf[1024];
+        size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+        fclose(f);
+        buf[n] = '\0';
+        char *line = buf;
+        while (line && *line) {
+            char *next = strchr(line, '\n');
+            if (next) *next++ = '\0';
+            size_t len = strlen(line);
+            while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n' ||
+                               line[len - 1] == ' ' || line[len - 1] == '\t')) {
+                line[--len] = '\0';
+            }
+            if (strncmp(line, "suppress_app_ids=", 17) == 0 && line[17] != '\0') {
+                snprintf(out, out_cap, "%s", line + 17);
+                return;
+            }
+            line = next;
+        }
+    }
+
+    /* Built-in fallback for profiles that suppress upstream duplicate shortcuts. */
+    if (strcmp(title_id, "WKFM00001") == 0) {
+        snprintf(out, out_cap, "FMGR88888");
+    } else if (strcmp(title_id, "WKWS00001") == 0) {
+        snprintf(out, out_cap, "FAKE00000");
+    }
+}
+
 int manager_uninstall_title(const char *apps_root,
                             const char *title_id,
                             char *err_buf,
@@ -222,6 +264,9 @@ int manager_uninstall_title(const char *apps_root,
         set_err(err_buf, err_cap, "Invalid Title ID");
         return -1;
     }
+
+    char suppress_ids[64] = "";
+    read_meta_suppress_ids(apps_root, title_id, suppress_ids, sizeof(suppress_ids));
 
     int init_rc = sceAppInstUtilInitialize();
     if (init_rc != 0) {
@@ -237,6 +282,10 @@ int manager_uninstall_title(const char *apps_root,
     char dir_path[320];
     snprintf(dir_path, sizeof(dir_path), "%s/%s", apps_root, title_id);
     int rm_rc = remove_tree_no_symlinks(dir_path, 0);
+
+    if (suppress_ids[0] != '\0') {
+        (void)wkal_suppress_release(apps_root, suppress_ids);
+    }
 
     if (rc != 0 && rm_rc != 0) {
         if (err_buf && err_cap) {

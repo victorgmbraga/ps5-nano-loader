@@ -6,6 +6,15 @@
   "thread_name": "wkws.elf",
   "elf_prefix": "nano-loader-websrv",
   "icon": "assets/websrv-icon.svg",
+  "web_ui": {
+    "port": 8080,
+    "path": "/",
+    "probe_path": "/",
+    "auto_open": true
+  },
+  "suppress_app_ids": [
+    "FAKE00000"
+  ],
   "payload": {
     "name": "websrv",
     "process_name": "websrv.elf",

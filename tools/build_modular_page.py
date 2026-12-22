@@ -81,6 +81,9 @@ def main():
     app_name = args.app_name or profile["app_name"]
     payload_name = args.payload_name or profile["payload"]["name"]
     elfldr_name = args.elfldr_name or profile["launcher_name"]
+    web_ui = profile.get("web_ui")
+    web_ui_url = web_ui["url"] if web_ui else ""
+    web_ui_probe_url = web_ui["probe_url"] if web_ui else ""
 
     # 1. Clean / create destination directories so stale assets never linger in AppCache.
     if os.path.isdir(output_dir):
@@ -130,6 +133,8 @@ def main():
     html = html.replace("[[APP_NAME_PLACEHOLDER]]", html_lib.escape(app_name, quote=True))
     html = html.replace("[[APP_NAME_JSON]]", json_js(app_name))
     html = html.replace("[[PAYLOAD_NAME_JSON]]", json_js(payload_name))
+    html = html.replace("[[WEB_UI_URL_JSON]]", json_js(web_ui_url))
+    html = html.replace("[[WEB_UI_PROBE_URL_JSON]]", json_js(web_ui_probe_url))
     html = html.replace("[[VERSION_PLACEHOLDER]]", html_lib.escape(version, quote=True))
     html = html.replace("[[BUILD_TIME_PLACEHOLDER]]", html_lib.escape(build_time, quote=True))
     html = html.replace("[[KEXP_FILENAME]]", kexp_name)

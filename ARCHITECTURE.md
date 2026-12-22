@@ -26,41 +26,53 @@ crashes on the PS5.
 
 The homescreen page runs `frontend/autoloader/app.js` directly:
 
-1. `app.js` silences `window.writeLog` and `window.alert`, then initializes
-   Wobkot userland via `window.wobkot.initialize()`.
-2. `isJailbroken(chain)` probes if the process already has root privileges
+1. `app.js` silences `window.writeLog` and `window.alert`. For profiles with a
+   configured `web_ui` (**File Manager** `:8888`, **Web Server** `:8080`,
+   **Nano Manager** `:18199`), it first runs a fast loopback probe
+   (`fetch(probeUrl, { mode: 'no-cors' })`, whitelisted via the profile's
+   loopback origin in `cache.appcache` `NETWORK:`). If the daemon's HTTP server
+   is already listening in the current boot, `app.js` redirects immediately via
+   `location.replace(webUiUrl)` without initializing Wobkot or running Relapse.
+2. Otherwise it initializes Wobkot userland via `window.wobkot.initialize()`.
+3. `isJailbroken(chain)` probes if the process already has root privileges
    (`uid 0` via `syscall(24)`). If already jailbroken, it skips the kernel
    exploit and triggers `window.close()`.
-3. Otherwise it calls `await window.wobkot.runRelapse()` directly.
+4. Otherwise it calls `await window.wobkot.runRelapse()` directly.
    The exploit's kexp stage loads the ELF configured as `ELFLDR_ELF` and runs
    its entry in a fresh process.
-4. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its `bootstrap.elf` runs
+5. `ELFLDR_ELF` is `shared/<profile>-launcher.elf`. Its `bootstrap.elf` runs
    briefly inside `SceRedisServer`, spawns a disposable `runner.elf` process
    (`wkal-runner.elf`), and restores `SceRedisServer` privileges immediately.
    `runner.elf` closes the WebKit browser first via `libSceShellUIUtil.sprx`
    (`pshomeui:navigateToHome?bootCondition=psButton`), applies the
    signature-based `SceShellCore` service-ID whitespace guard in RAM, waits
-   briefly for WebKit/kernel memory pressure to settle, and then executes the
-   active profile's payload plan (`launcher/runner_plan.c`). Profiles may embed
-   either a single `"payload"` or an ordered `"payloads"` combo list (such as
-   `kstuff-ng` → `ShadowMountPlus` → `nanoDNS`). Each ELF is stored raw-DEFLATE
-   compressed inside `runner.elf` (keeping AppCache, WebKit heap, and
-   `SceRedisServer` mappings lean) and inflated one at a time via `puff()`
+   briefly for WebKit/kernel memory pressure to settle, applies any configured
+   `suppress_app_ids` blocker files (`src/app_suppress.c`) so unmodified
+   upstream daemons (`FMGR88888` from `web-file-manager`, `FAKE00000` from
+   `websrv`) cannot create a duplicate homescreen shortcut, and then executes
+   the active profile's payload plan (`launcher/runner_plan.c`). Profiles may
+   embed either a single `"payload"` or an ordered `"payloads"` combo list (such
+   as `kstuff-ng` → `ShadowMountPlus` → `nanoDNS`). Each ELF is stored
+   raw-DEFLATE compressed inside `runner.elf` (keeping AppCache, WebKit heap,
+   and `SceRedisServer` mappings lean) and inflated one at a time via `puff()`
    (`inflate.c`) right before `elfldr_spawn()`, then freed immediately. Each
    step supports per-item deduplication, early-exit retry (default on
    `kstuff.elf` to handle transient `core_main.c:125` allocation failures),
    post-launch `delay_after_ms`, and `required` failure aborting so dependent
-   payloads never run if a prerequisite fails. When `hide_after_launch` is
-   enabled for the active profile (true for `kstuff-ng` and its combo
-   variants), and only after every required payload is confirmed up,
-   `runner.elf` installs a RAM-only `SceShellUI` SQL
-   `BuildWhereClause` filter plus an in-RAM `AsyncStorageNativeImpl` guard
+   payloads never run if a prerequisite fails. When `web_ui.auto_open` is
+   enabled (**File Manager** and **Web Server**), `runner.elf` waits until the
+   loopback TCP port starts accepting connections and opens the Web UI in a
+   fresh PS5 browser session (`sceSystemServiceLaunchWebBrowser`). When
+   `hide_after_launch` is enabled for the active profile (true for `kstuff-ng`
+   and its combo variants), and only after every required payload is confirmed
+   up, `runner.elf` installs a RAM-only `SceShellUI` SQL `BuildWhereClause`
+   filter plus an in-RAM `AsyncStorageNativeImpl` guard
    (`launcher/shellui_hide.c`) that freezes `NPXS40002`'s
    `rnps-home-ui:query-cache:` fast-boot snapshot while hidden, then reloads
    `NPXS40002` (HomeUI) in place so the shortcut disappears until the next
    reboot without writing to `app.db`, `appinfo.db`, or overwriting the
-   fast-boot experience cache. There is no listener and `app.js`
-   triggers a `window.close()` fallback when done.
+   fast-boot experience cache. There is no listener and `app.js` triggers a
+   `window.close()` fallback when done.
 
 When `payload.deduplicate` is enabled (the default), the launcher skips spawning
 when a process matching `payload.process_name` (e.g. `kstuff.elf`) already
@@ -250,7 +262,9 @@ staging tree with no Poops or Lua runtime and no on-screen logs/HUD.
 `tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
 symlinks or truncate long paths, `tools/test_browser_close.py` verifies the
 `SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow,
-`tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher,
+`tools/test_app_suppress.py` verifies duplicate-shortcut marker creation,
+existing-directory uninstallation, symlink refusal, and marker-only cleanup on
+uninstall, `tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher,
 `tools/test_shellui_hide.py` validates the RAM-only `SceShellUI` hider's Title ID
 gate, SQL `WHERE` rewriter, XOM-safe jumps, prologue validator, `evf_wait` stub
 matcher, and ECMA-335 CLI parser, `tools/test_home_placement.py` validates
