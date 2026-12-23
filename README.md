@@ -1,3 +1,10 @@
+> [!IMPORTANT]
+> **This repository is archived and superseded by [victorgmbraga/ps5-nano-store](https://github.com/victorgmbraga/ps5-nano-store).**
+>
+> **Nano Manager** has been rebranded and moved to the independent **PS5 Nano Store** repository (`victorgmbraga/ps5-nano-store`), alongside all Media-tab utility shortcuts. **Nano JB** (`WKKS00001`) remains in [victorgmbraga/ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb).
+>
+> **Migrating from `v16`:** download `nano-store-shortcut_v*.elf` (or `nano-store_v*.elf`) from [PS5 Nano Store Releases](https://github.com/victorgmbraga/ps5-nano-store/releases) and send it once via `elfldr`. It keeps the same `WKMG00001` Title ID (`:18191`) so it replaces **Nano Manager** cleanly without duplicating tiles, and **Update Installed** migrates all other shortcuts automatically.
+
 <p align="center">
   <img src="./assets/icon.svg" width="128" />
 </p>
