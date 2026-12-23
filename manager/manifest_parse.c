@@ -472,7 +472,66 @@ int manager_manifest_parse(const char *json,
         set_err(err_buf, err_cap, "Manifest contains no profiles");
         return -1;
     }
+
+    for (size_t i = 0; i < out->profile_count; i++) {
+        ManagerProfile *p = &out->profiles[i];
+        if (p->version[0] == '\0') {
+            snprintf(p->version, sizeof(p->version), "%s", out->version);
+        }
+        if (p->tag[0] == '\0') {
+            snprintf(p->tag, sizeof(p->tag), "%s", out->tag);
+        }
+        if (p->repo[0] == '\0') {
+            snprintf(p->repo, sizeof(p->repo), "%s", out->repo);
+        }
+    }
     return 0;
+}
+
+static void append_unique_profiles(ManagerManifest *dst, const ManagerManifest *src) {
+    if (!dst || !src) return;
+    for (size_t i = 0; i < src->profile_count && dst->profile_count < MANAGER_MAX_PROFILES; i++) {
+        const ManagerProfile *p = &src->profiles[i];
+        int dup = 0;
+        for (size_t j = 0; j < dst->profile_count; j++) {
+            if (strcmp(dst->profiles[j].id, p->id) == 0) {
+                dup = 1;
+                break;
+            }
+        }
+        if (!dup) {
+            dst->profiles[dst->profile_count++] = *p;
+        }
+    }
+}
+
+int manager_manifest_merge(const ManagerManifest *jb,
+                           const ManagerManifest *loader,
+                           ManagerManifest *out) {
+    if (!out || (!jb && !loader)) return -1;
+    memset(out, 0, sizeof(*out));
+    out->schema = 1;
+
+    if (loader) {
+        snprintf(out->version, sizeof(out->version), "%s", loader->version);
+        snprintf(out->tag, sizeof(out->tag), "%s", loader->tag);
+        snprintf(out->repo, sizeof(out->repo), "%s", loader->repo);
+        snprintf(out->generated_at, sizeof(out->generated_at), "%s", loader->generated_at);
+    } else if (jb) {
+        snprintf(out->generated_at, sizeof(out->generated_at), "%s", jb->generated_at);
+    }
+
+    if (jb) {
+        snprintf(out->jb_version, sizeof(out->jb_version), "%s", jb->version);
+        snprintf(out->jb_tag, sizeof(out->jb_tag), "%s", jb->tag);
+        snprintf(out->jb_repo, sizeof(out->jb_repo), "%s", jb->repo);
+    }
+
+    /* Nano JB variants appear first (Games tab), followed by Loader utility apps. */
+    append_unique_profiles(out, jb);
+    append_unique_profiles(out, loader);
+
+    return out->profile_count > 0 ? 0 : -1;
 }
 
 int manager_parse_ids_request(const char *json,

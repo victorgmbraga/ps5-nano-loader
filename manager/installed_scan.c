@@ -81,6 +81,8 @@ int manager_scan_installed(const char *apps_root,
                     snprintf(out->version, sizeof(out->version), "%s", v);
                 } else if (strcmp(k, "app_name") == 0) {
                     snprintf(out->app_name, sizeof(out->app_name), "%s", v);
+                } else if (strcmp(k, "repo") == 0) {
+                    snprintf(out->repo, sizeof(out->repo), "%s", v);
                 }
             }
             line = next;
@@ -131,6 +133,9 @@ int manager_write_meta(const char *apps_root,
     if (!f) return -1;
     int rc = fprintf(f, "profile=%s\nversion=%s\ntitle_id=%s\napp_name=%s\n",
                      p->id, version, p->title_id, p->app_name);
+    if (rc >= 0 && p->repo[0] != '\0') {
+        rc = fprintf(f, "repo=%s\n", p->repo);
+    }
     if (rc >= 0 && suppress_ids[0] != '\0') {
         rc = fprintf(f, "suppress_app_ids=%s\n", suppress_ids);
     }
@@ -146,6 +151,32 @@ const ManagerProfile *manager_find_profile(const ManagerManifest *m, const char 
         }
     }
     return NULL;
+}
+
+const char *manager_profile_target_version(const ManagerManifest *m,
+                                           const ManagerProfile *p) {
+    if (p && p->version[0] != '\0') return p->version;
+    if (m && m->version[0] != '\0') return m->version;
+    return "";
+}
+
+int manager_profile_needs_update(const ManagerManifest *m,
+                                 const ManagerProfile *p,
+                                 const InstalledApp *inst) {
+    if (!p || !inst || !inst->installed) return 0;
+    if (inst->legacy) return 1;
+    const char *target = manager_profile_target_version(m, p);
+    if (target[0] != '\0' && strcmp(inst->version, target) != 0) {
+        return 1;
+    }
+    /* Migrate legacy ps5-nano-loader WKKS00001 installs to ps5-nano-jb even if
+     * their sequential version numbers happen to coincide. */
+    if (p->repo[0] != '\0' &&
+        strcmp(p->repo, MANAGER_JB_REPO) == 0 &&
+        strcmp(inst->repo, MANAGER_JB_REPO) != 0) {
+        return 1;
+    }
+    return 0;
 }
 
 const ManagerProfile *manager_match_installed_variant(const ManagerManifest *m,
@@ -219,7 +250,7 @@ size_t manager_plan_update_all(const ManagerManifest *m,
         const ManagerProfile *matched = manager_match_installed_variant(m, &inst);
         if (!matched) continue;
 
-        int needs_update = force || inst.legacy || (strcmp(inst.version, m->version) != 0);
+        int needs_update = force || manager_profile_needs_update(m, matched, &inst);
         if (!needs_update) continue;
 
         snprintf(out_ids[queued++], 48, "%s", matched->id);

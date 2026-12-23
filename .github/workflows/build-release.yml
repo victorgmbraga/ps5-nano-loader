@@ -68,16 +68,12 @@ jobs:
             profile_id="$(PROFILE="$target" python3 tools/profile_config.py --get id)"
             profiles="$profile_id"
             build_manager="false"
-            if [[ "$profile_id" == "kstuff-ng" || -n "${CUSTOM_VERSION:-}" ]]; then
+            if [[ -n "${CUSTOM_VERSION:-}" ]]; then
               tag="v${full_version}"
             else
               tag="v${profile_id}-${full_version}"
             fi
-            if [[ "$profile_id" == "kstuff-ng" ]]; then
-              mark_latest="true"
-            else
-              mark_latest="false"
-            fi
+            mark_latest="false"
           fi
 
           if gh release view "$tag" >/dev/null 2>&1; then

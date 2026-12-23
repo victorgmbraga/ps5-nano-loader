@@ -33,20 +33,23 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILES_DIR = os.path.join(REPO, "profiles")
 PROFILE_HEADER = os.path.join(REPO, "include", "wkali_profile.h")
-DEFAULT_PROFILE = "kstuff-ng"
+DEFAULT_PROFILE = "elfldr"
 MAX_COMBO_PAYLOADS = 8
 MAX_SUPPRESS_APP_IDS = 4
 
-# Reserved upstream identities that checked-in fork profiles must never collide with:
+# Reserved identities that checked-in ps5-nano-loader profiles must never collide with:
 # - itsPLK/ps5-webkit-autoloader: WKAL00001 on 127.0.0.1:18181
 # - itsPLK/ps5-webkit-remote-loader: WKRL00001 on 127.0.0.1:18180
+# - victorgmbraga/ps5-nano-jb: WKKS00001 on 127.0.0.1:18182
 RESERVED_UPSTREAM_TITLE_IDS = {
     "WKAL00001": "upstream ps5-webkit-autoloader",
     "WKRL00001": "ps5-webkit-remote-loader",
+    "WKKS00001": "PS5 Nano JB (victorgmbraga/ps5-nano-jb)",
 }
 RESERVED_UPSTREAM_PORTS = {
     18181: "upstream ps5-webkit-autoloader",
     18180: "ps5-webkit-remote-loader",
+    18182: "PS5 Nano JB (victorgmbraga/ps5-nano-jb)",
 }
 
 RE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")

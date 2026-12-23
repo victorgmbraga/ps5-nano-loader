@@ -37,24 +37,15 @@ def sha256_file(path):
 
 
 def order_profiles(profiles):
-    default_group = []
     manager_group = []
     others = []
     for p in profiles:
-        if p["id"] == DEFAULT_PROFILE:
-            default_group.insert(0, p)
-        elif p["variant_of"] == DEFAULT_PROFILE:
-            default_group.append(p)
-        elif p["id"] == "nano-manager":
+        if p["id"] == "nano-manager":
             manager_group.append(p)
         else:
             others.append(p)
-    if default_group and default_group[0]["id"] == DEFAULT_PROFILE:
-        default_group = [default_group[0]] + sorted(default_group[1:], key=lambda x: x["id"])
-    else:
-        default_group.sort(key=lambda x: x["id"])
     others.sort(key=lambda x: x["id"])
-    return default_group + manager_group + others
+    return manager_group + others
 
 
 def payload_summary(profile, version=None):

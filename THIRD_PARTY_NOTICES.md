@@ -23,17 +23,7 @@ Build profiles under `profiles/*.json` download pinned, unmodified upstream ELF 
 
 ## Embedded Profile Payloads (Downloaded at Build Time)
 
-### `kstuff-ng` (`profiles/kstuff-ng.json`, also bundled in `kstuff-shadowmount` and `kstuff-shadowmount-nanodns`)
-- **Upstream & Corresponding Source:** [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) (pinned tag in `profiles/kstuff-ng*.json`)
-- **License:** `GPL-3.0`
-
-### `ShadowMountPlus` (`profiles/kstuff-shadowmount.json`, `profiles/kstuff-shadowmount-nanodns.json`)
-- **Upstream & Corresponding Source:** [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) (pinned tag in `profiles/kstuff-shadowmount*.json`)
-- **License:** `GPL-3.0`
-
-### `nanoDNS` (`profiles/kstuff-shadowmount-nanodns.json`)
-- **Upstream & Corresponding Source:** [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS) (pinned tag in `profiles/kstuff-shadowmount-nanodns.json`)
-- **License:** `GPL-3.0`
+> Note: `kstuff-ng`, `ShadowMountPlus`, and `nanoDNS` (`WKKS00001` **Nano JB** variants) are now built and published in the companion repository [victorgmbraga/ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb) (see its `THIRD_PARTY_NOTICES.md`). **Nano Manager** downloads those verified release ELFs directly from `victorgmbraga/ps5-nano-jb`.
 
 ### `ps5-linux` (`profiles/ps5-linux.json`)
 - **Upstream & Corresponding Source:** [VivaLaVent/ps5-bazzite-deck](https://github.com/VivaLaVent/ps5-bazzite-deck) (`loader/`, building [ps5-linux/ps5-linux-loader](https://github.com/ps5-linux/ps5-linux-loader) `14276a7` with `0BSD`-licensed patches)

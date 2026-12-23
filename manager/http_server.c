@@ -144,60 +144,103 @@ static enum MHD_Result queue_error_json(struct MHD_Connection *conn,
 
 /* ── Async manifest refresh worker ─────────────────────────── */
 
-static void *refresh_worker(void *arg) {
-    (void)arg;
+static int fetch_and_parse_manifest(const char *url,
+                                    const char *allowed_prefix,
+                                    ManagerManifest *out,
+                                    char *err,
+                                    size_t err_cap) {
     char *raw = NULL;
     size_t raw_len = 0;
-    char err[192] = "";
-
-    installer_log("[WKMG] Fetching manifest: %s\n", MANAGER_MANIFEST_URL);
-    if (manager_https_get_memory(MANAGER_MANIFEST_URL, MANAGER_MAX_MANIFEST_SIZE,
-                                 &raw, &raw_len, err, sizeof(err)) != 0) {
-        pthread_mutex_lock(&g_lock);
-        g_manifest_loading = 0;
-        snprintf(g_manifest_error, sizeof(g_manifest_error),
-                 "Failed to fetch manifest: %s", err);
-        pthread_mutex_unlock(&g_lock);
-        installer_log("[WKMG] Manifest fetch failed: %s\n", err);
-        return NULL;
+    installer_log("[WKMG] Fetching manifest: %s\n", url);
+    if (manager_https_get_memory(url, MANAGER_MAX_MANIFEST_SIZE,
+                                 &raw, &raw_len, err, err_cap) != 0) {
+        installer_log("[WKMG] Manifest fetch failed (%s): %s\n", url, err);
+        return -1;
     }
-
-    ManagerManifest *parsed = (ManagerManifest *)calloc(1, sizeof(*parsed));
-    if (!parsed) {
-        free(raw);
-        pthread_mutex_lock(&g_lock);
-        g_manifest_loading = 0;
-        snprintf(g_manifest_error, sizeof(g_manifest_error),
-                 "Out of memory while parsing manifest");
-        pthread_mutex_unlock(&g_lock);
-        installer_log("[WKMG] Out of memory allocating ManagerManifest\n");
-        return NULL;
-    }
-
-    if (manager_manifest_parse(raw, raw_len, MANAGER_ALLOWED_URL_PREFIX,
-                               parsed, err, sizeof(err)) != 0) {
-        free(parsed);
-        free(raw);
-        pthread_mutex_lock(&g_lock);
-        g_manifest_loading = 0;
-        snprintf(g_manifest_error, sizeof(g_manifest_error),
-                 "Invalid manifest: %s", err);
-        pthread_mutex_unlock(&g_lock);
-        installer_log("[WKMG] Manifest parse failed: %s\n", err);
-        return NULL;
-    }
+    int rc = manager_manifest_parse(raw, raw_len, allowed_prefix, out, err, err_cap);
     free(raw);
+    if (rc != 0) {
+        installer_log("[WKMG] Manifest parse failed (%s): %s\n", url, err);
+        return -1;
+    }
+    return 0;
+}
+
+static void *refresh_worker(void *arg) {
+    (void)arg;
+    ManagerManifest *jb_m = (ManagerManifest *)calloc(1, sizeof(*jb_m));
+    ManagerManifest *loader_m = (ManagerManifest *)calloc(1, sizeof(*loader_m));
+    ManagerManifest *merged = (ManagerManifest *)calloc(1, sizeof(*merged));
+    if (!jb_m || !loader_m || !merged) {
+        free(jb_m);
+        free(loader_m);
+        free(merged);
+        pthread_mutex_lock(&g_lock);
+        g_manifest_loading = 0;
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Out of memory while loading manifests");
+        pthread_mutex_unlock(&g_lock);
+        return NULL;
+    }
+
+    char jb_err[192] = "";
+    char loader_err[192] = "";
+    int jb_ok = (fetch_and_parse_manifest(MANAGER_JB_MANIFEST_URL,
+                                          MANAGER_JB_ALLOWED_URL_PREFIX,
+                                          jb_m, jb_err, sizeof(jb_err)) == 0);
+    int loader_ok = (fetch_and_parse_manifest(MANAGER_MANIFEST_URL,
+                                              MANAGER_ALLOWED_URL_PREFIX,
+                                              loader_m, loader_err, sizeof(loader_err)) == 0);
+
+    if (!jb_ok && !loader_ok) {
+        free(jb_m);
+        free(loader_m);
+        free(merged);
+        pthread_mutex_lock(&g_lock);
+        g_manifest_loading = 0;
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Failed to fetch catalogs: %s",
+                 loader_err[0] ? loader_err : jb_err);
+        pthread_mutex_unlock(&g_lock);
+        return NULL;
+    }
+
+    if (manager_manifest_merge(jb_ok ? jb_m : NULL,
+                               loader_ok ? loader_m : NULL,
+                               merged) != 0) {
+        free(jb_m);
+        free(loader_m);
+        free(merged);
+        pthread_mutex_lock(&g_lock);
+        g_manifest_loading = 0;
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Merged catalog contains no profiles");
+        pthread_mutex_unlock(&g_lock);
+        return NULL;
+    }
 
     pthread_mutex_lock(&g_lock);
-    g_manifest = *parsed;
+    g_manifest = *merged;
     g_manifest_loaded = 1;
     g_manifest_loading = 0;
-    g_manifest_error[0] = '\0';
+    if (!jb_ok) {
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Nano JB catalog (%s) unavailable: %s", MANAGER_JB_REPO, jb_err);
+    } else if (!loader_ok) {
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Nano Loader catalog (%s) unavailable: %s", MANAGER_REPO, loader_err);
+    } else {
+        g_manifest_error[0] = '\0';
+    }
     pthread_mutex_unlock(&g_lock);
 
-    installer_log("[WKMG] Manifest ready: %s (%zu profiles)\n",
-                  parsed->tag, parsed->profile_count);
-    free(parsed);
+    installer_log("[WKMG] Catalog ready: loader=%s jb=%s (%zu profiles)\n",
+                  merged->tag[0] ? merged->tag : "n/a",
+                  merged->jb_tag[0] ? merged->jb_tag : "n/a",
+                  merged->profile_count);
+    free(jb_m);
+    free(loader_m);
+    free(merged);
     return NULL;
 }
 
@@ -304,7 +347,8 @@ static void *batch_worker(void *arg) {
                     snprintf(param_path, sizeof(param_path), "%s/%s/sce_sys/param.json",
                              MANAGER_APPS_ROOT, p->title_id);
                     if (stat(param_path, &st) == 0) {
-                        (void)manager_write_meta(MANAGER_APPS_ROOT, p, args->version);
+                        const char *target_ver = p->version[0] ? p->version : args->version;
+                        (void)manager_write_meta(MANAGER_APPS_ROOT, p, target_ver);
                         item_ok = 1;
                     } else {
                         snprintf(err, sizeof(err), "App directory missing after install");
@@ -455,6 +499,10 @@ static char *build_status_json(void) {
     sb_append_jstr(&sb, m_loaded ? m_copy->version : "");
     sb_appendf(&sb, ",\"release_tag\":");
     sb_append_jstr(&sb, m_loaded ? m_copy->tag : "");
+    sb_appendf(&sb, ",\"jb_version\":");
+    sb_append_jstr(&sb, m_loaded ? m_copy->jb_version : "");
+    sb_appendf(&sb, ",\"jb_tag\":");
+    sb_append_jstr(&sb, m_loaded ? m_copy->jb_tag : "");
     sb_appendf(&sb, ",\"generated_at\":");
     sb_append_jstr(&sb, m_loaded ? m_copy->generated_at : "");
 
@@ -472,7 +520,8 @@ static char *build_status_json(void) {
             (void)manager_scan_installed(MANAGER_APPS_ROOT, p->title_id, &inst);
             const ManagerProfile *matched = manager_match_installed_variant(m_copy, &inst);
             int is_active = inst.installed && matched && strcmp(matched->id, p->id) == 0;
-            int update_avail = is_active && (inst.legacy || strcmp(inst.version, m_copy->version) != 0);
+            int update_avail = is_active && manager_profile_needs_update(m_copy, p, &inst);
+            const char *target_ver = manager_profile_target_version(m_copy, p);
 
             int already_counted = 0;
             for (size_t k = 0; k < counted_n; k++) {
@@ -484,7 +533,7 @@ static char *build_status_json(void) {
             if (!already_counted && inst.installed) {
                 snprintf(counted_tids[counted_n++], 16, "%s", p->title_id);
                 installed_total++;
-                if (inst.legacy || strcmp(inst.version, m_copy->version) != 0) {
+                if (matched && manager_profile_needs_update(m_copy, matched, &inst)) {
                     updates_total++;
                 }
             }
@@ -503,6 +552,12 @@ static char *build_status_json(void) {
             sb_appendf(&sb, ",\"hide_after_launch\":%s,\"summary\":",
                        p->hide_after_launch ? "true" : "false");
             sb_append_jstr(&sb, p->summary);
+            sb_appendf(&sb, ",\"release_version\":");
+            sb_append_jstr(&sb, target_ver);
+            sb_appendf(&sb, ",\"release_tag\":");
+            sb_append_jstr(&sb, p->tag);
+            sb_appendf(&sb, ",\"repo\":");
+            sb_append_jstr(&sb, p->repo);
             sb_appendf(&sb, ",\"size\":%zu,\"installed\":%s,\"title_installed\":%s,"
                        "\"legacy\":%s,\"installed_version\":",
                        p->size,

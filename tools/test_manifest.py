@@ -62,10 +62,10 @@ def test_release_manifest():
         require(manifest["repo"] == "victorgmbraga/ps5-nano-loader", "unexpected repo")
         require(len(manifest["profiles"]) == len(profiles), "profile count mismatch")
 
-        # kstuff-ng must appear first, followed by its WKKS00001 variants.
-        require(manifest["profiles"][0]["id"] == "kstuff-ng", "kstuff-ng must be first")
-        require(manifest["profiles"][0]["placement"] == "games", "kstuff-ng placement must be games")
-        require(manifest["profiles"][0]["hide_after_launch"] is True, "kstuff-ng hide_after_launch must be true")
+        # nano-manager must appear first; WKKS00001 variants live in ps5-nano-jb.
+        require(manifest["profiles"][0]["id"] == "nano-manager", "nano-manager must be first")
+        require(all(e["title_id"] != "WKKS00001" for e in manifest["profiles"]),
+                "ps5-nano-loader manifest must not duplicate ps5-nano-jb WKKS00001 variants")
 
         by_id = {entry["id"]: entry for entry in manifest["profiles"]}
         for pid, (elf_name, size, sha) in expected_hashes.items():
@@ -79,7 +79,6 @@ def test_release_manifest():
             )
             require(bool(entry["summary"]), f"missing summary for {pid}")
 
-        require(by_id["kstuff-shadowmount"]["variant_of"] == "kstuff-ng", "variant_of missing for combo")
         require(by_id["ftpsrv"]["placement"] == "media", "ftpsrv placement must be media")
         require(by_id["nano-manager"]["title_id"] == "WKMG00001", "nano-manager title_id mismatch")
         require("v42" in by_id["nano-manager"]["summary"], f"unexpected nano-manager summary: {by_id['nano-manager']['summary']}")

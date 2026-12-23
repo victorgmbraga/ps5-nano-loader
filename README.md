@@ -19,23 +19,26 @@ PS5 Nano Loader installs lightweight, single-purpose homescreen shortcuts direct
 - **Self-contained cache, no third-party DNS.** After a one-time install, all files are stored in the console's local HTML5 AppCache. No external host is needed.
 - **Fully offline after setup.** Once installed, just launch the shortcut from your PS5 homescreen — no PC, DNS server, or internet connection required (Wobkot Relapse runs fully offline).
 - **Silent, one-shot execution.** Each shortcut embeds a single pinned, SHA-256-verified ELF payload. Opening it runs the WebKit exploit on a blank screen, spawns the payload in its own process, applies a RAM-only `SceShellCore` crash guard, and automatically returns to the PS5 homescreen. For Web UI apps (**File Manager**, **Web Server**, and **Nano Manager**), the same single shortcut acts as both launcher and web-interface opener: if the daemon is not running yet it runs the exploit, suppresses duplicate upstream shortcuts (`FMGR88888` / `FAKE00000`), and opens the Web UI in a fresh browser window; on subsequent launches in the same boot it detects the running server on loopback and jumps straight to the Web UI without re-running the exploit.
-- **Clean homescreen integration.** The default **kstuff-ng** shortcut is placed first in the **Games** tab and hides itself strictly in `SceShellUI` RAM once running, reappearing automatically after a reboot without modifying `app.db`.
+- **Clean homescreen integration.** The **Nano JB** (`kstuff-ng` + combos) shortcut is maintained in our companion repository [victorgmbraga/ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb) (placed first in the **Games** tab with RAM-only auto-hide and automatic `127.0.0.1` DNS for `nanoDNS`, also installable directly from the PS5 User's Guide via DNS `147.224.218.57`), and **Nano Manager** fetches and updates both `ps5-nano-jb` and `ps5-nano-loader` releases seamlessly in one UI.
 - **Isolated and coexists with upstream.** Each profile uses its own PS5 Title ID and loopback AppCache port, so multiple shortcuts coexist cleanly with each other and with upstream `WebKit Autoloader` (`WKAL00001` / `18181`).
 
 > Wobkot supports firmwares **3.00–13.60**, while each bundled payload only runs on the firmwares supported by that upstream release.
 
 ## Included Shortcuts (Profiles)
 
-Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
+> **Looking for the `kstuff-ng` / `ShadowMountPlus` / `nanoDNS` jailbreak shortcut (`WKKS00001`, Games tab)?**
+> It now lives in its dedicated repository: **[victorgmbraga/ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb)** (with direct PS5 User's Guide DNS installation at `147.224.218.57`, **Nano JB** homescreen label, and automatic `127.0.0.1` DNS setup for `nanoDNS`). **PS5 Nano Loader Manager** pulls the latest **Nano JB** variants directly from `victorgmbraga/ps5-nano-jb` releases so you never have to manage two separate tools.
+
+Pre-built Media-tab utility installer ELFs (`nano-loader-<profile>_vN.elf`) and **Nano Manager** (`nano-loader-manager_vN.elf`) are published on the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page:
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="./assets/kstuff-ng-icon.svg" width="64" alt="kstuff-ng" /><br>
-      <b>kstuff-ng</b> <sup><i>default + combos</i></sup><br>
-      <sub><a href="https://github.com/EchoStretch/kstuff-ng">kstuff-ng</a> <code>v1.05</code></sub><br>
-      <sub>Games tab (1st slot, auto-hides)</sub><br>
-      <sub><code>WKKS00001</code> &middot; <code>:18182</code></sub>
+      <img src="./assets/kstuff-ng-icon.svg" width="64" alt="Nano JB" /><br>
+      <b><a href="https://github.com/victorgmbraga/ps5-nano-jb">Nano JB</a></b> <sup><i>companion repo</i></sup><br>
+      <sub><code>kstuff-ng</code> + <code>ShadowMountPlus</code> + <code>nanoDNS</code></sub><br>
+      <sub>Games tab (1st slot, auto-hides, auto DNS)</sub><br>
+      <sub><code>WKKS00001</code> &middot; <code>:18182</code> (via <code>ps5-nano-jb</code>)</sub>
     </td>
     <td align="center" width="33%">
       <img src="./assets/pswloader-icon.svg" width="64" alt="PSWloader" /><br>
@@ -109,24 +112,18 @@ Pre-built installer ELFs (`nano-loader-<profile>_vN.elf`) are published on the [
   </tr>
 </table>
 
-### Choosing your `kstuff-ng` variant (`WKKS00001`)
+### Nano JB Variants (`WKKS00001`) — Maintained in [`ps5-nano-jb`](https://github.com/victorgmbraga/ps5-nano-jb)
 
-All three `kstuff-ng` variants share the exact same PS5 identity (`WKKS00001`, AppCache port `18182`, Games tab 1st slot, RAM-only auto-hide, and `kstuff-ng` icon). Pick **one** installer — installing another variant cleanly replaces the previous one:
-
-| Variant (`PROFILE=`) | Release ELF | Homescreen Label | Sequential Payloads |
-|---|---|---|---|
-| `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` |
-| `kstuff-shadowmount` | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta13` |
-| `kstuff-shadowmount-nanodns` | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) `v1.05` → [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) `1.7beta13` → [nanoDNS](https://github.com/drakmor/nanoDNS) `0.4` |
+The three `WKKS00001` jailbreak variants (`kstuff-ng`, `kstuff-shadowmount`, and `kstuff-shadowmount-nanodns`) are built and released exclusively in **[victorgmbraga/ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb)** (all install as **Nano JB** in the Games tab 1st slot with RAM-only auto-hide, plus automatic `127.0.0.1` DNS configuration on the `nanoDNS` combo). You can install or update them either:
+- directly inside **Nano Manager** (which fetches `ps5-nano-jb`'s `manifest.json` automatically alongside `ps5-nano-loader`),
+- via the public closed DNS (`147.224.218.57`) from your PS5's **User's Guide**, or
+- by downloading `nano-jb-<variant>_vN.elf` from [ps5-nano-jb Releases](https://github.com/victorgmbraga/ps5-nano-jb/releases).
 
 <details>
-<summary><i>Full profile &amp; release ELF reference</i></summary>
+<summary><i>Full profile &amp; release ELF reference (`ps5-nano-loader`)</i></summary>
 
 | Profile (`PROFILE=`) | Release ELF | Homescreen App | Placement | Title ID / AppCache Port |
 |---|---|---|---|---|
-| `kstuff-ng` *(default)* | `nano-loader-kstuff-ng_vN.elf` | **kstuff-ng** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
-| `kstuff-shadowmount` *(variant)* | `nano-loader-kstuff-shadowmount_vN.elf` | **kstuff-ng + SM+** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
-| `kstuff-shadowmount-nanodns` *(variant)* | `nano-loader-kstuff-shadowmount-nanodns_vN.elf` | **kstuff-ng + SM+ + DNS** | Games tab (1st slot, auto-hides in RAM) | `WKKS00001` / `18182` |
 | `pswloader` | `nano-loader-pswloader_vN.elf` | **PSWloader** | Media tab | `WKPW00001` / `18183` |
 | `ps5-linux` | `nano-loader-ps5-linux_vN.elf` | **PS5 Linux** | Media tab | `WKLN00001` / `18184` |
 | `elfldr` | `nano-loader-elfldr_vN.elf` | **ELF Loader** | Media tab | `WKEL00001` / `18185` |
@@ -153,15 +150,15 @@ Send a single ELF to your PS5 to install, update, or uninstall any Nano Loader s
 
 1. Download `nano-loader-manager_vN.elf` (run immediately) or `nano-loader-nano-manager_vN.elf` (installs the permanent **Nano Manager** homescreen shortcut `WKMG00001` in the **Media** tab so you can launch it anytime without a PC) from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
 2. Send it to your PS5 using your existing payload loader (for example `elfldr`).
-3. The PS5 browser opens **PS5 Nano Loader Manager** (`http://127.0.0.1:18199/`), fetches the latest release catalog (`manifest.json`) over verified HTTPS, and scans already-installed Nano Loader shortcuts under `/user/app/`:
-   - **Install:** pick your `kstuff-ng` variant (`WKKS00001`) and/or any additional Media-tab shortcuts, then select **Install Selected**.
-   - **Update All:** select **Update Installed** to batch-update every already-installed shortcut to the latest release (preserving your chosen `kstuff-ng` variant).
-   - **Uninstall:** remove any managed Nano Loader shortcut (also works offline).
+3. The PS5 browser opens **PS5 Nano Loader Manager** (`http://127.0.0.1:18199/`), fetches the latest release catalogs (`manifest.json`) from both **[ps5-nano-jb](https://github.com/victorgmbraga/ps5-nano-jb)** and **`ps5-nano-loader`** over verified HTTPS, and scans already-installed shortcuts under `/user/app/`:
+   - **Install:** pick your **Nano JB** variant (`WKKS00001`, sourced from `ps5-nano-jb`) and/or any Media-tab utility shortcuts, then select **Install Selected**.
+   - **Update All:** select **Update Installed** to batch-update every already-installed shortcut to the latest release from its respective repository (preserving your chosen **Nano JB** variant).
+   - **Uninstall:** remove any managed Nano Loader / Nano JB shortcut (also works offline).
 4. **Reboot once**, then launch your shortcuts from the PS5 homescreen.
 
 ### Option B: Individual Profile Installer *(Offline)*
 
-1. Download the desired `nano-loader-<profile>_vN.elf` (for example `nano-loader-kstuff-ng_vN.elf`) from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page.
+1. Download the desired `nano-loader-<profile>_vN.elf` (for example `nano-loader-elfldr_vN.elf`) from the [Releases](https://github.com/victorgmbraga/ps5-nano-loader/releases) page — or `nano-jb-<variant>_vN.elf` from [ps5-nano-jb Releases](https://github.com/victorgmbraga/ps5-nano-jb/releases).
 2. Send it to your PS5 using your existing payload loader (for example `elfldr`).
 3. The installer silently opens the browser to cache the homescreen page, registers the shortcut app, closes the browser, and exits.
 4. **Reboot once**, then launch the shortcut from the PS5 homescreen.
@@ -237,7 +234,7 @@ git clone --recurse-submodules https://github.com/victorgmbraga/ps5-nano-loader.
 Build an installer ELF using **Docker** or **rootless Podman** (builds the `ps5-nano-loader-sdk` image automatically on first run):
 
 ```sh
-# Default profile (kstuff-ng)
+# Default profile (elfldr)
 ./build_release.sh
 
 # Specific profile
@@ -247,7 +244,7 @@ PROFILE=ps5-linux ./build_release.sh
 PROFILE=manager ./build_release.sh
 
 # Optional version / behavior overrides
-PROFILE=kstuff-ng BUILD_TYPE=stable CUSTOM_VERSION=custom HIDE_AFTER_LAUNCH=0 ./build_release.sh
+PROFILE=elfldr BUILD_TYPE=stable CUSTOM_VERSION=custom ./build_release.sh
 ```
 
 Useful `Makefile` targets:

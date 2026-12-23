@@ -13,6 +13,13 @@ int manager_manifest_parse(const char *json,
                            char *err_buf,
                            size_t err_cap);
 
+/* Merge optional ps5-nano-jb and ps5-nano-loader manifests into a single
+ * catalog, preserving per-profile version/tag/repo metadata and skipping
+ * duplicate profile IDs. Returns 0 if at least one profile is present. */
+int manager_manifest_merge(const ManagerManifest *jb,
+                           const ManagerManifest *loader,
+                           ManagerManifest *out);
+
 /* Parse {"ids": ["a", "b"]} request body. Returns number of IDs parsed, or -1 on error. */
 int manager_parse_ids_request(const char *json,
                               size_t json_len,

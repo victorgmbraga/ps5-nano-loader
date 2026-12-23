@@ -20,6 +20,17 @@ int manager_write_meta(const char *apps_root,
 /* Find a profile by id in manifest. Returns pointer or NULL. */
 const ManagerProfile *manager_find_profile(const ManagerManifest *m, const char *id);
 
+/* Return the effective release version string for a profile (profile-specific
+ * version for multi-repo catalogs, falling back to manifest->version). */
+const char *manager_profile_target_version(const ManagerManifest *m,
+                                           const ManagerProfile *p);
+
+/* Return 1 if an installed app should be updated to match profile p (legacy
+ * install without metadata, version mismatch, or repo migration to ps5-nano-jb). */
+int manager_profile_needs_update(const ManagerManifest *m,
+                                 const ManagerProfile *p,
+                                 const InstalledApp *inst);
+
 /* Given a scanned InstalledApp for a Title ID, resolve which manifest profile
  * corresponds to it (exact profile_id match, then legacy app_name match, then
  * base profile with empty variant_of). Returns pointer or NULL. */

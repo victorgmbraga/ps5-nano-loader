@@ -19,7 +19,7 @@ ELF := installer.elf
 MANAGER_ELF := manager.elf
 
 # Active build profile (profiles/<name>.json or path to a JSON profile).
-PROFILE ?= kstuff-ng
+PROFILE ?= elfldr
 export PROFILE
 PROFILE_HEADER := include/wkali_profile.h
 PROFILE_MK := build/profile.mk

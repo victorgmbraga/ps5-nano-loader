@@ -34,13 +34,10 @@ def expect_profile_error(fn, label):
 
 
 def main():
-    # 1. Checked-in profiles must validate cleanly and avoid upstream collisions.
+    # 1. Checked-in profiles must validate cleanly and avoid upstream/Nano JB collisions.
     checked_in = profile_config.validate_all_profiles()
     checked_in_ids = {p["id"] for p in checked_in}
-    for expected_id in (
-        "kstuff-ng",
-        "kstuff-shadowmount",
-        "kstuff-shadowmount-nanodns",
+    expected_ids = {
         "pswloader",
         "ps5-linux",
         "elfldr",
@@ -50,49 +47,11 @@ def main():
         "web-file-manager",
         "ps5save",
         "nano-manager",
-    ):
-        require(expected_id in checked_in_ids, f"{expected_id} profile missing")
+    }
+    require(checked_in_ids == expected_ids, f"unexpected checked-in profiles: {sorted(checked_in_ids)}")
 
-    default = profile_config.load_profile("kstuff-ng", env={})
-    require(default["app_name"] == "kstuff-ng", f"unexpected app_name: {default['app_name']}")
-    require(default["title_id"] == "WKKS00001", f"unexpected title_id: {default['title_id']}")
-    require(default["port"] == 18182, f"unexpected port: {default['port']}")
-    require(default["thread_name"] == "wkks.elf", f"unexpected thread_name: {default['thread_name']}")
-    require(default["elf_prefix"] == "nano-loader-kstuff-ng", f"unexpected elf_prefix: {default['elf_prefix']}")
-    require(default["payload"]["process_name"] == "kstuff.elf", "unexpected payload process_name")
-    require(default["payload"]["deduplicate"] is True, "kstuff-ng must deduplicate")
-    require(default["display_location"] == 138, f"unexpected display_location: {default['display_location']}")
-    require(default["sort_priority"] == 50, f"unexpected sort_priority: {default['sort_priority']}")
-    require(default["hide_after_launch"] is True, "kstuff-ng must enable hide_after_launch")
-    require(len(default["payloads"]) == 1, "kstuff-ng must have 1 payload")
-
-    ks_sm = profile_config.load_profile("kstuff-shadowmount", env={})
-    require(ks_sm["variant_of"] == "kstuff-ng", "kstuff-shadowmount must be a variant of kstuff-ng")
-    require(ks_sm["title_id"] == "WKKS00001" and ks_sm["port"] == 18182 and ks_sm["thread_name"] == "wkks.elf",
-            "kstuff-shadowmount must share kstuff-ng PS5 identity")
-    require(ks_sm["display_location"] == 138 and ks_sm["sort_priority"] == 50 and ks_sm["hide_after_launch"] is True,
-            "kstuff-shadowmount must inherit Games-tab placement and auto-hide")
-    require(ks_sm["elf_prefix"] == "nano-loader-kstuff-shadowmount", "unexpected kstuff-shadowmount elf_prefix")
-    require(len(ks_sm["payloads"]) == 2, f"expected 2 payloads, got {len(ks_sm['payloads'])}")
-    require(ks_sm["payloads"][0]["process_name"] == "kstuff.elf" and ks_sm["payloads"][0]["delay_after_ms"] == 1500,
-            "unexpected kstuff-ng step in kstuff-shadowmount")
-    require(
-        ks_sm["payloads"][1]["repo"] == "drakmor/ShadowMountPlus"
-        and ks_sm["payloads"][1]["asset"] == "ShadowMountPlus_1.7beta13.zip"
-        and ks_sm["payloads"][1]["archive_member"] == "shadowmountplus.elf"
-        and os.path.basename(ks_sm["payloads"][1]["dest"]) == "shadowmountplus.elf",
-        "unexpected ShadowMountPlus step in kstuff-shadowmount",
-    )
-
-    ks_sm_dns = profile_config.load_profile("kstuff-shadowmount-nanodns", env={})
-    require(ks_sm_dns["variant_of"] == "kstuff-ng", "kstuff-shadowmount-nanodns must be a variant of kstuff-ng")
-    require(ks_sm_dns["title_id"] == "WKKS00001" and ks_sm_dns["port"] == 18182 and ks_sm_dns["thread_name"] == "wkks.elf",
-            "kstuff-shadowmount-nanodns must share kstuff-ng PS5 identity")
-    require(ks_sm_dns["display_location"] == 138 and ks_sm_dns["sort_priority"] == 50 and ks_sm_dns["hide_after_launch"] is True,
-            "kstuff-shadowmount-nanodns must inherit Games-tab placement and auto-hide")
-    require(len(ks_sm_dns["payloads"]) == 3, f"expected 3 payloads, got {len(ks_sm_dns['payloads'])}")
-    require(ks_sm_dns["payloads"][2]["repo"] == "drakmor/nanoDNS" and ks_sm_dns["payloads"][2]["asset"] == "nanodns.elf",
-            "unexpected nanoDNS step in kstuff-shadowmount-nanodns")
+    default = profile_config.load_profile(env={})
+    require(default["id"] == "elfldr", f"expected default profile elfldr, got {default['id']}")
 
     psw = profile_config.load_profile("pswloader", env={})
     require(psw["display_location"] is None, "pswloader should use default display_location")
@@ -194,21 +153,22 @@ def main():
     )
     require(nm["suppress_app_ids"] == [], "nano-manager should not suppress any external Title ID")
 
-    # Legacy KSTUFF_TAG override drops the old pinned SHA-256 unless explicitly provided.
+    # PAYLOAD_TAG override drops the old pinned SHA-256 unless explicitly provided,
+    # and placement/auto-hide env overrides apply cleanly.
     overridden = profile_config.load_profile(
-        "kstuff-ng",
-        env={"KSTUFF_TAG": "v9.99", "HIDE_AFTER_LAUNCH": "0", "DISPLAY_LOCATION": "0", "SORT_PRIORITY": "0"},
+        "elfldr",
+        env={"PAYLOAD_TAG": "v9.99", "HIDE_AFTER_LAUNCH": "1", "DISPLAY_LOCATION": "138", "SORT_PRIORITY": "50"},
     )
-    require(overridden["payload"]["tag"] == "v9.99", "KSTUFF_TAG override failed")
+    require(overridden["payload"]["tag"] == "v9.99", "PAYLOAD_TAG override failed")
     require(overridden["payload"]["sha256"] == "", "stale SHA-256 must be cleared on tag override")
-    require(overridden["hide_after_launch"] is False, "HIDE_AFTER_LAUNCH=0 env override failed")
-    require(overridden["display_location"] is None, "DISPLAY_LOCATION=0 env override failed")
-    require(overridden["sort_priority"] is None, "SORT_PRIORITY=0 env override failed")
+    require(overridden["hide_after_launch"] is True, "HIDE_AFTER_LAUNCH=1 env override failed")
+    require(overridden["display_location"] == 138, "DISPLAY_LOCATION=138 env override failed")
+    require(overridden["sort_priority"] == 50, "SORT_PRIORITY=50 env override failed")
 
-    # Verify default kstuff-ng param.json includes displayLocation=138
-    kstuff_param = json.loads(gen_version.render_param_json(default, {"title": "0.9.1", "custom": ""}).decode("utf-8"))
-    require(kstuff_param.get("displayLocation") == 138, "kstuff-ng param.json must set displayLocation=138")
-    require(kstuff_param.get("applicationCategoryType") == 65536, "kstuff-ng param.json must keep applicationCategoryType=65536")
+    # Verify displayLocation is emitted in param.json when enabled
+    games_param = json.loads(gen_version.render_param_json(overridden, {"title": "0.9.1", "custom": ""}).decode("utf-8"))
+    require(games_param.get("displayLocation") == 138, "param.json must set displayLocation=138 when configured")
+    require(games_param.get("applicationCategoryType") == 65536, "param.json must keep applicationCategoryType=65536")
 
     with tempfile.TemporaryDirectory(prefix="wkal-profiles-") as tmp:
         # 2. Custom local-payload profile end-to-end (header, param.json, deps, page, registry).
@@ -588,6 +548,25 @@ def main():
             "upstream port collision",
         )
 
+        # Collision with PS5 Nano JB reserved identity (WKKS00001 / 18182)
+        jb_tid_col = json.loads(json.dumps(custom_data))
+        jb_tid_col["title_id"] = "WKKS00001"
+        with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(jb_tid_col, f)
+        expect_profile_error(
+            lambda: profile_config.validate_all_profiles(col_dir),
+            "PS5 Nano JB title_id collision",
+        )
+
+        jb_port_col = json.loads(json.dumps(custom_data))
+        jb_port_col["port"] = 18182
+        with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(jb_port_col, f)
+        expect_profile_error(
+            lambda: profile_config.validate_all_profiles(col_dir),
+            "PS5 Nano JB port collision",
+        )
+
         # Duplicate port across two profiles
         with open(os.path.join(col_dir, "a.json"), "w", encoding="utf-8") as f:
             json.dump(custom_data, f)
@@ -696,23 +675,40 @@ def main():
 
         # Multi-payload combo update report labels entries as "<profile>/<payload>"
         # and compares .zip asset digests against asset_sha256.
+        zip_combo = {
+            "id": "demo-combo",
+            "app_name": "Demo Combo",
+            "payloads": [
+                {"name": "base", "process_name": "base.elf"},
+                {
+                    "name": "ShadowMountPlus",
+                    "process_name": "shadowmountplus.elf",
+                    "repo": "drakmor/ShadowMountPlus",
+                    "tag": "1.7beta13",
+                    "asset": "ShadowMountPlus_1.7beta13.zip",
+                    "archive_member": "shadowmountplus.elf",
+                    "asset_sha256": "1" * 64,
+                    "sha256": "2" * 64,
+                },
+            ],
+        }
         mock_sm_rel = [
             {
-                "tag_name": ks_sm["payloads"][1]["tag"],
+                "tag_name": zip_combo["payloads"][1]["tag"],
                 "draft": False,
                 "html_url": "https://example.invalid/sm",
                 "published_at": "2026-12-22T00:00:00Z",
                 "assets": [
                     {
-                        "name": ks_sm["payloads"][1]["asset"],
-                        "digest": "sha256:" + ks_sm["payloads"][1]["asset_sha256"],
+                        "name": zip_combo["payloads"][1]["asset"],
+                        "digest": "sha256:" + zip_combo["payloads"][1]["asset_sha256"],
                     }
                 ],
             }
         ]
-        res_sm = check_updates.compare_profile_release(ks_sm, mock_sm_rel, payload=ks_sm["payloads"][1])
+        res_sm = check_updates.compare_profile_release(zip_combo, mock_sm_rel, payload=zip_combo["payloads"][1])
         require(
-            res_sm["profile"] == "kstuff-shadowmount/ShadowMountPlus" and res_sm["status"] == "up-to-date",
+            res_sm["profile"] == "demo-combo/ShadowMountPlus" and res_sm["status"] == "up-to-date",
             f"unexpected combo update check result: {res_sm}",
         )
 
@@ -727,7 +723,7 @@ def main():
                 ],
             }
         ]
-        res_sm_zip = check_updates.compare_profile_release(ks_sm, mock_sm_next_zip, payload=ks_sm["payloads"][1])
+        res_sm_zip = check_updates.compare_profile_release(zip_combo, mock_sm_next_zip, payload=zip_combo["payloads"][1])
         require(
             res_sm_zip["update_available"] is True and res_sm_zip["latest_asset"] == "ShadowMountPlus_1.7beta14.zip",
             f"zip-to-zip update detection failed: {res_sm_zip}",
@@ -744,7 +740,7 @@ def main():
                 ],
             }
         ]
-        res_sm_elf = check_updates.compare_profile_release(ks_sm, mock_sm_bare_elf, payload=ks_sm["payloads"][1])
+        res_sm_elf = check_updates.compare_profile_release(zip_combo, mock_sm_bare_elf, payload=zip_combo["payloads"][1])
         require(
             res_sm_elf["update_available"] is True and res_sm_elf["latest_asset"] == "shadowmountplus.elf",
             f"zip-to-elf update detection failed: {res_sm_elf}",

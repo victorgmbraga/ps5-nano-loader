@@ -25,6 +25,20 @@
     "https://github.com/" MANAGER_REPO "/releases/download/"
 #endif
 
+#ifndef MANAGER_JB_REPO
+#define MANAGER_JB_REPO "victorgmbraga/ps5-nano-jb"
+#endif
+
+#ifndef MANAGER_JB_MANIFEST_URL
+#define MANAGER_JB_MANIFEST_URL \
+    "https://github.com/" MANAGER_JB_REPO "/releases/latest/download/manifest.json"
+#endif
+
+#ifndef MANAGER_JB_ALLOWED_URL_PREFIX
+#define MANAGER_JB_ALLOWED_URL_PREFIX \
+    "https://github.com/" MANAGER_JB_REPO "/releases/download/"
+#endif
+
 #define MANAGER_MAX_PROFILES 32
 #define MANAGER_MAX_ELF_SIZE (32u * 1024u * 1024u)
 #define MANAGER_MAX_MANIFEST_SIZE (512u * 1024u)
@@ -45,6 +59,9 @@ typedef struct {
     char sha256[65];
     size_t size;
     char url[320];
+    char version[48];
+    char tag[64];
+    char repo[96];
 } ManagerProfile;
 
 typedef struct {
@@ -52,6 +69,9 @@ typedef struct {
     char version[48];
     char tag[64];
     char repo[96];
+    char jb_version[48];
+    char jb_tag[64];
+    char jb_repo[96];
     char generated_at[40];
     ManagerProfile profiles[MANAGER_MAX_PROFILES];
     size_t profile_count;
@@ -64,6 +84,7 @@ typedef struct {
     char version[48];
     char title_id[16];
     char app_name[64];
+    char repo[96];
 } InstalledApp;
 
 typedef struct {

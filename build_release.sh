@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the versioned installer ELF for the selected profile (default: kstuff-ng).
+# Build the versioned installer ELF for the selected profile (default: elfldr).
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ "$#" -ne 0 ]; then
-    echo "Usage: PROFILE=kstuff-ng|manager|<profile> BUILD_TYPE=stable|dev|pre-release CUSTOM_VERSION=<suffix> ./build_release.sh" >&2
+    echo "Usage: PROFILE=elfldr|manager|<profile> BUILD_TYPE=stable|dev|pre-release CUSTOM_VERSION=<suffix> ./build_release.sh" >&2
     exit 1
 fi
-PROFILE="${PROFILE:-kstuff-ng}"
+PROFILE="${PROFILE:-elfldr}"
 export PROFILE
 if [ "$PROFILE" = "manager" ]; then
     ELF_PREFIX="nano-loader-manager"

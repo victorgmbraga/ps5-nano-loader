@@ -641,9 +641,9 @@
       <section class="section" id="variantsSection">
         <div class="section-head">
           <div>
-            <h2 class="section-title">kstuff-ng Variant (Games Tab &middot; WKKS00001)</h2>
+            <h2 class="section-title">Nano JB Variant (Games Tab &middot; WKKS00001)</h2>
             <p class="section-desc">
-              All variants share Title ID <code>WKKS00001</code>, Games-tab placement, and auto-hide after launch. Pick one to install or switch, or leave unselected.
+              Sourced directly from <code>victorgmbraga/ps5-nano-jb</code>. All variants install as <strong>Nano JB</strong> (<code>WKKS00001</code>, Games tab 1st slot, RAM-only auto-hide). Pick one to install or switch, or leave unselected.
             </p>
           </div>
           <div class="section-tools" id="variantTools"></div>
@@ -702,9 +702,9 @@
     var ICON_URI_CACHE = {};
 
     var VARIANT_LABELS = {
-      'kstuff-ng': 'kstuff-ng (Standalone)',
-      'kstuff-shadowmount': 'kstuff-ng + ShadowMountPlus',
-      'kstuff-shadowmount-nanodns': 'kstuff-ng + ShadowMountPlus + nanodns'
+      'kstuff-ng': 'Nano JB — kstuff-ng',
+      'kstuff-shadowmount': 'Nano JB — kstuff-ng + ShadowMountPlus',
+      'kstuff-shadowmount-nanodns': 'Nano JB — kstuff-ng + ShadowMountPlus + nanoDNS'
     };
 
     var state = {
@@ -821,11 +821,14 @@
       }
 
       var pills = [];
+      if (s.jb_tag) {
+        pills.push('<span class="meta-pill">Nano JB ' + escapeHtml(s.jb_tag) + '</span>');
+      }
       if (s.release_tag) {
-        pills.push('<span class="meta-pill">Release ' + escapeHtml(s.release_tag) + '</span>');
-      } else if (s.manifest_state === 'loading') {
+        pills.push('<span class="meta-pill">Loader ' + escapeHtml(s.release_tag) + '</span>');
+      } else if (!s.jb_tag && s.manifest_state === 'loading') {
         pills.push('<span class="meta-pill">Loading catalog...</span>');
-      } else if (s.manifest_state === 'error') {
+      } else if (!s.jb_tag && s.manifest_state === 'error') {
         pills.push('<span class="meta-pill amber">Offline / Manifest Error</span>');
       }
 
@@ -878,10 +881,12 @@
       }
 
       var errEl = document.getElementById('errorBanner');
-      if (s && s.manifest_state === 'error' && s.manifest_error) {
+      if (s && s.manifest_error && (s.manifest_state === 'error' || s.manifest_state === 'ready')) {
+        var partial = s.manifest_state === 'ready';
+        errEl.className = 'banner ' + (partial ? 'info' : 'error');
         errEl.innerHTML =
           '<div class="banner-head" style="margin-bottom:4px">' +
-            '<div class="banner-title">Unable to load online catalog</div>' +
+            '<div class="banner-title">' + (partial ? 'Partial online catalog loaded' : 'Unable to load online catalog') + '</div>' +
             '<button type="button" class="btn btn-subtle" id="btnRetryManifest">Try Again</button>' +
           '</div>' +
           '<div class="banner-sub">' + escapeHtml(s.manifest_error) + '</div>';
@@ -956,17 +961,18 @@
       }
     }
 
-    function statusBadgeHtml(p, releaseVersion) {
+    function statusBadgeHtml(p, fallbackVersion) {
+      var targetVer = p.release_version || fallbackVersion || '';
       if (p.installed) {
         if (p.legacy) {
-          return '<span class="status-badge legacy">Legacy &rarr; v' + escapeHtml(releaseVersion) + '</span>';
+          return '<span class="status-badge legacy">Legacy &rarr; v' + escapeHtml(targetVer) + '</span>';
         }
         if (p.update_available) {
           return '<span class="status-badge update">v' + escapeHtml(p.installed_version) +
-                 ' &rarr; v' + escapeHtml(releaseVersion) + '</span>';
+                 ' &rarr; v' + escapeHtml(targetVer) + '</span>';
         }
         return '<span class="status-badge installed">Installed &middot; v' +
-               escapeHtml(p.installed_version || releaseVersion) + '</span>';
+               escapeHtml(p.installed_version || targetVer) + '</span>';
       }
       return '<span class="status-badge available">Not installed</span>';
     }
@@ -1076,23 +1082,35 @@
         else apps.push(profiles[i]);
       }
 
+      var varSec = document.getElementById('variantsSection');
       var varGrid = document.getElementById('variantsGrid');
-      var varHtml = [];
-      for (var v = 0; v < variants.length; v++) {
-        var vp = variants[v];
-        varHtml.push(buildCardHtml(vp, true, state.selectedVariant === vp.id, s.release_version));
+      if (variants.length > 0) {
+        varSec.classList.remove('hidden');
+        var varHtml = [];
+        for (var v = 0; v < variants.length; v++) {
+          var vp = variants[v];
+          varHtml.push(buildCardHtml(vp, true, state.selectedVariant === vp.id, s.jb_version || s.release_version));
+        }
+        varGrid.innerHTML = varHtml.join('');
+        bindCardInteractions(varGrid);
+      } else {
+        varSec.classList.add('hidden');
       }
-      varGrid.innerHTML = varHtml.join('');
-      bindCardInteractions(varGrid);
 
+      var appsSec = document.getElementById('appsSection');
       var appsGrid = document.getElementById('appsGrid');
-      var appHtml = [];
-      for (var a = 0; a < apps.length; a++) {
-        var ap = apps[a];
-        appHtml.push(buildCardHtml(ap, false, !!state.selectedApps[ap.id], s.release_version));
+      if (apps.length > 0) {
+        appsSec.classList.remove('hidden');
+        var appHtml = [];
+        for (var a = 0; a < apps.length; a++) {
+          var ap = apps[a];
+          appHtml.push(buildCardHtml(ap, false, !!state.selectedApps[ap.id], s.release_version));
+        }
+        appsGrid.innerHTML = appHtml.join('');
+        bindCardInteractions(appsGrid);
+      } else {
+        appsSec.classList.add('hidden');
       }
-      appsGrid.innerHTML = appHtml.join('');
-      bindCardInteractions(appsGrid);
 
       document.getElementById('btnSelectAll').disabled = isBusy();
       document.getElementById('btnClearSel').disabled = isBusy();
@@ -1154,7 +1172,7 @@
           (totalBytes > 0 ? ' (' + formatSize(totalBytes) + ' download)' : '');
       } else if (s && s.updates_count > 0) {
         summary.innerHTML = '<strong>' + s.updates_count + ' installed app' +
-          (s.updates_count === 1 ? '' : 's') + '</strong> can be updated to ' + escapeHtml(s.release_tag || 'latest') + '.';
+          (s.updates_count === 1 ? '' : 's') + '</strong> can be updated to the latest release.';
       } else {
         summary.textContent = 'Select apps above to install, or update all installed apps.';
       }
@@ -1314,26 +1332,23 @@
 
     function buildDemoStatus() {
       return {
-        manager_version: '14',
+        manager_version: '15',
         manifest_state: 'ready',
         manifest_error: '',
-        release_version: '14',
-        release_tag: 'v14',
-        generated_at: '2026-12-21T17:00:00Z',
+        release_version: '15',
+        release_tag: 'v15',
+        jb_version: '6',
+        jb_tag: 'v6',
+        generated_at: '2026-12-23T00:00:00Z',
         installed_count: 4,
         updates_count: 2,
         profiles: [
-          { id: 'kstuff-ng', variant_of: '', app_name: 'kstuff-ng', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05', size: 1940000, installed: true, title_installed: true, legacy: false, installed_version: '13', update_available: true },
-          { id: 'kstuff-shadowmount', variant_of: 'kstuff-ng', app_name: 'kstuff-ng', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05 + ShadowMountPlus v1.7beta10', size: 2210000, installed: false, title_installed: true, legacy: false, installed_version: '', update_available: false },
-          { id: 'kstuff-shadowmount-nanodns', variant_of: 'kstuff-ng', app_name: 'kstuff-ng', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05 + ShadowMountPlus + nanodns', size: 2480000, installed: false, title_installed: true, legacy: false, installed_version: '', update_available: false },
-          { id: 'pswloader', variant_of: '', app_name: 'PSWloader', title_id: 'WKPW00001', port: 18183, placement: 'media', hide_after_launch: false, summary: 'PSWloader v1.4-PRE2.3', size: 3650000, installed: true, title_installed: true, legacy: false, installed_version: '14', update_available: false },
-          { id: 'ps5-linux', variant_of: '', app_name: 'PS5 Linux', title_id: 'WKLN00001', port: 18184, placement: 'media', hide_after_launch: false, summary: 'PS5 Linux v3.5.14', size: 540000, installed: true, title_installed: true, legacy: true, installed_version: '', update_available: true },
-          { id: 'elfldr', variant_of: '', app_name: 'ELF Loader', title_id: 'WKEL00001', port: 18185, placement: 'media', hide_after_launch: false, summary: 'elfldr v0.28', size: 510000, installed: true, title_installed: true, legacy: false, installed_version: '14', update_available: false },
-          { id: 'ftpsrv', variant_of: '', app_name: 'FTP Server', title_id: 'WKFT00001', port: 18186, placement: 'media', hide_after_launch: false, summary: 'ftpsrv v0.16', size: 590000, installed: false, title_installed: false, legacy: false, installed_version: '', update_available: false },
-          { id: 'websrv', variant_of: '', app_name: 'Web Server', title_id: 'WKWS00001', port: 18187, placement: 'media', hide_after_launch: false, summary: 'websrv v0.31', size: 680000, installed: false, title_installed: false, legacy: false, installed_version: '', update_available: false },
-          { id: 'ps5-smbd', variant_of: '', app_name: 'SMB Server', title_id: 'WKSM00001', port: 18188, placement: 'media', hide_after_launch: false, summary: 'ps5-smbd v0.2.1', size: 810000, installed: false, title_installed: false, legacy: false, installed_version: '', update_available: false },
-          { id: 'web-file-manager', variant_of: '', app_name: 'File Manager', title_id: 'WKFM00001', port: 18189, placement: 'media', hide_after_launch: false, summary: 'web-file-manager v0.1', size: 730000, installed: false, title_installed: false, legacy: false, installed_version: '', update_available: false },
-          { id: 'ps5save', variant_of: '', app_name: 'PS5Save', title_id: 'WKSV00001', port: 18190, placement: 'media', hide_after_launch: false, summary: 'ps5save v0.2', size: 620000, installed: false, title_installed: false, legacy: false, installed_version: '', update_available: false }
+          { id: 'kstuff-ng', variant_of: '', app_name: 'Nano JB', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05', release_version: '6', release_tag: 'v6', repo: 'victorgmbraga/ps5-nano-jb', size: 1940000, installed: true, title_installed: true, legacy: false, installed_version: '5', update_available: true },
+          { id: 'kstuff-shadowmount', variant_of: 'kstuff-ng', app_name: 'Nano JB', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05 + ShadowMountPlus 1.7beta13', release_version: '6', release_tag: 'v6', repo: 'victorgmbraga/ps5-nano-jb', size: 2210000, installed: false, title_installed: true, legacy: false, installed_version: '', update_available: false },
+          { id: 'kstuff-shadowmount-nanodns', variant_of: 'kstuff-ng', app_name: 'Nano JB', title_id: 'WKKS00001', port: 18182, placement: 'games', hide_after_launch: true, summary: 'kstuff-ng v1.05 + ShadowMountPlus 1.7beta13 + nanoDNS 0.4 (auto DNS 127.0.0.1)', release_version: '6', release_tag: 'v6', repo: 'victorgmbraga/ps5-nano-jb', size: 2480000, installed: false, title_installed: true, legacy: false, installed_version: '', update_available: false },
+          { id: 'pswloader', variant_of: '', app_name: 'PSWloader', title_id: 'WKPW00001', port: 18183, placement: 'media', hide_after_launch: false, summary: 'PSWloader v1.4-PRE3.1', release_version: '15', release_tag: 'v15', repo: 'victorgmbraga/ps5-nano-loader', size: 3650000, installed: true, title_installed: true, legacy: false, installed_version: '15', update_available: false },
+          { id: 'ps5-linux', variant_of: '', app_name: 'PS5 Linux', title_id: 'WKLN00001', port: 18184, placement: 'media', hide_after_launch: false, summary: 'PS5 Linux v3.5.14', release_version: '15', release_tag: 'v15', repo: 'victorgmbraga/ps5-nano-loader', size: 540000, installed: true, title_installed: true, legacy: true, installed_version: '', update_available: true },
+          { id: 'elfldr', variant_of: '', app_name: 'ELF Loader', title_id: 'WKEL00001', port: 18185, placement: 'media', hide_after_launch: false, summary: 'elfldr v0.28', release_version: '15', release_tag: 'v15', repo: 'victorgmbraga/ps5-nano-loader', size: 510000, installed: true, title_installed: true, legacy: false, installed_version: '15', update_available: false }
         ],
         local_installed: [],
         job: { running: false, action: '', stage: '', total: 0, completed: 0, failed: 0, current_index: 0, current_id: '', current_name: '', bytes_done: 0, bytes_total: 0, summary: '', results: [] }
