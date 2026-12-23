@@ -89,6 +89,7 @@ int main(void) {
         MHD_OPTION_SOCK_ADDR, &loopback_addr,
         MHD_OPTION_NOTIFY_COMPLETED, &manager_http_on_completed, NULL,
         MHD_OPTION_THREAD_POOL_SIZE, (unsigned int)4,
+        MHD_OPTION_THREAD_STACK_SIZE, (size_t)(256u * 1024u),
         MHD_OPTION_PER_IP_CONNECTION_LIMIT, (unsigned int)16,
         MHD_OPTION_END);
 

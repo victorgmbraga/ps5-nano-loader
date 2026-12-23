@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 * Added [FTP Server (`ftpsrv`)](https://github.com/ps5-payload-dev/ftpsrv) `v0.23` (`WKFT00001`, port `18186`), [Web Server (`websrv`)](https://github.com/ps5-payload-dev/websrv) `v0.35` (`WKWS00001`, port `18187`), [SMB Server (`ps5-smbd`)](https://github.com/Marice/ps5-smbd) `v0.3.0` (`WKSM00001`, port `18188`), [File Manager (`ps5-web-file-manager`)](https://github.com/owendswang/ps5-web-file-manager) `v1.18` (`WKFM00001`, port `18189`), and [PS5Save](https://github.com/heni0xyz/PS5Save) `v4` (`WKSV00001`, port `18190`) profiles with custom SVG icons.
 
 ### Changed
+* Fixed a 64 KB PS5 pthread stack overflow in **Nano Manager** (`manager/http_server.c`, `manager/main.c`) that crashed `wkmg.elf` on the first `GET /api/status` request (heap-allocated `ManagerManifest` and `ManagerJobState` snapshots and raised MHD / worker thread stacks to 256 KB), and updated `manager/dns_fallback_ps5.c` to prefer live kernel DNS (`sceNetGetDnsInfo`) before `SceNetCtl` cache.
 * Added unified single-shortcut Web UI routing (`web_ui`) and duplicate
   upstream shortcut suppression (`suppress_app_ids`, `src/app_suppress.c`) for
   **File Manager** (`:8888`, suppresses `FMGR88888`), **Web Server** (`:8080`,

@@ -16,6 +16,8 @@
 #include "dns_fallback.h"
 #include "installer_support.h"
 
+extern int sceNetInit(void);
+extern int sceNetGetDnsInfo(void *info, int flags);
 extern int sceNetCtlGetInfo(int code, void *info);
 
 #define NET_CTL_INFO_PRIMARY_DNS   17
@@ -26,13 +28,46 @@ extern int sceNetCtlGetInfo(int code, void *info);
 int __real_getaddrinfo(const char *, const char *,
                        const struct addrinfo *, struct addrinfo **);
 
-static int configured_dns_server(int code, struct in_addr *out) {
-    char info[NET_CTL_INFO_BUFFER_SIZE];
-    memset(info, 0, sizeof(info));
-    if (sceNetCtlGetInfo(code, info) != 0) return -1;
-    info[sizeof(info) - 1] = '\0';
-    if (!inet_aton(info, out) || out->s_addr == INADDR_ANY) return -1;
-    return 0;
+static void add_unique_server(struct in_addr *list, size_t *count, size_t cap,
+                              struct in_addr candidate) {
+    if (candidate.s_addr == INADDR_ANY || *count >= cap) return;
+    for (size_t i = 0; i < *count; i++) {
+        if (list[i].s_addr == candidate.s_addr) return;
+    }
+    list[(*count)++] = candidate;
+}
+
+static size_t collect_dns_servers(struct in_addr *servers, size_t cap) {
+    size_t count = 0;
+
+    /* Prefer live kernel DNS (reflects runtime changes such as nanoDNS 127.0.0.1
+     * applied without rebooting SceNetCtl). */
+    (void)sceNetInit();
+    uint32_t kdns[16];
+    memset(kdns, 0, sizeof(kdns));
+    int krc = sceNetGetDnsInfo(kdns, 0);
+    if (krc >= 1) {
+        int n = krc > 2 ? 2 : krc;
+        for (int i = 0; i < n; i++) {
+            struct in_addr a;
+            a.s_addr = kdns[i];
+            add_unique_server(servers, &count, cap, a);
+        }
+    }
+
+    /* Fall back to SceNetCtl cached DNS servers if needed. */
+    static const int codes[] = { NET_CTL_INFO_PRIMARY_DNS, NET_CTL_INFO_SECONDARY_DNS };
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        char info[NET_CTL_INFO_BUFFER_SIZE];
+        memset(info, 0, sizeof(info));
+        if (sceNetCtlGetInfo(codes[i], info) != 0) continue;
+        info[sizeof(info) - 1] = '\0';
+        struct in_addr a;
+        if (inet_aton(info, &a)) {
+            add_unique_server(servers, &count, cap, a);
+        }
+    }
+    return count;
 }
 
 static int query_server(const char *host, struct in_addr server, uint32_t *addr_out) {
@@ -52,6 +87,10 @@ static int query_server(const char *host, struct in_addr server, uint32_t *addr_
     addr.sin_family = AF_INET;
     addr.sin_port = htons(53);
     addr.sin_addr = server;
+#if defined(__FreeBSD__) || defined(__DragonFly__) || \
+    defined(__APPLE__) || defined(__PROSPERO__)
+    addr.sin_len = sizeof(addr);
+#endif
 
     int rc = -1;
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0 &&
@@ -68,12 +107,11 @@ static int query_server(const char *host, struct in_addr server, uint32_t *addr_
 }
 
 static int direct_lookup(const char *host, char *ip, size_t ip_size) {
-    static const int codes[] = { NET_CTL_INFO_PRIMARY_DNS, NET_CTL_INFO_SECONDARY_DNS };
-    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
-        struct in_addr server;
+    struct in_addr servers[4];
+    size_t count = collect_dns_servers(servers, sizeof(servers) / sizeof(servers[0]));
+    for (size_t i = 0; i < count; i++) {
         uint32_t found = 0;
-        if (configured_dns_server(codes[i], &server) != 0) continue;
-        if (query_server(host, server, &found) != 0) continue;
+        if (query_server(host, servers[i], &found) != 0) continue;
         if (!inet_ntop(AF_INET, &found, ip, (socklen_t)ip_size)) return -1;
         return 0;
     }
@@ -83,7 +121,7 @@ static int direct_lookup(const char *host, char *ip, size_t ip_size) {
 int __wrap_getaddrinfo(const char *node, const char *service,
                        const struct addrinfo *hints, struct addrinfo **res) {
     int rc = __real_getaddrinfo(node, service, hints, res);
-    if (rc != EAI_FAIL || !node || (hints && (hints->ai_flags & AI_NUMERICHOST))) {
+    if (rc == 0 || !node || (hints && (hints->ai_flags & AI_NUMERICHOST))) {
         return rc;
     }
     struct in_addr numeric;

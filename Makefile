@@ -182,7 +182,7 @@ MANAGER_SRCS := \
 	third_party/ps5-elfldr/elfldr.c \
 	third_party/ps5-elfldr/pt.c \
 	third_party/ps5-elfldr/notify.c
-MANAGER_CFLAGS := -Os -Wall -ffunction-sections -fdata-sections \
+MANAGER_CFLAGS := -Os -Wall -Wframe-larger-than=12288 -ffunction-sections -fdata-sections \
 	-Imanager -I$(MANAGER_BUILD) -Iinclude -I$(INSTALLER_COMMON) \
 	-Ithird_party/ps5-elfldr -I$(TARGET)/include
 MANAGER_LDFLAGS := -Wl,--gc-sections -Wl,--wrap=getaddrinfo

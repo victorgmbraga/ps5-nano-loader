@@ -26,6 +26,20 @@
 
 #define MAX_POST_BODY 8192u
 #define STATUS_JSON_CAP (96u * 1024u)
+#define WORKER_THREAD_STACK_SIZE (256u * 1024u)
+
+static int spawn_detached_thread(void *(*fn)(void *), void *arg) {
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr) != 0) {
+        return -1;
+    }
+    (void)pthread_attr_setstacksize(&attr, WORKER_THREAD_STACK_SIZE);
+    (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_t th;
+    int rc = pthread_create(&th, &attr, fn, arg);
+    (void)pthread_attr_destroy(&attr);
+    return rc;
+}
 
 atomic_int g_manager_keep_running = 1;
 
@@ -148,9 +162,21 @@ static void *refresh_worker(void *arg) {
         return NULL;
     }
 
-    ManagerManifest parsed;
+    ManagerManifest *parsed = (ManagerManifest *)calloc(1, sizeof(*parsed));
+    if (!parsed) {
+        free(raw);
+        pthread_mutex_lock(&g_lock);
+        g_manifest_loading = 0;
+        snprintf(g_manifest_error, sizeof(g_manifest_error),
+                 "Out of memory while parsing manifest");
+        pthread_mutex_unlock(&g_lock);
+        installer_log("[WKMG] Out of memory allocating ManagerManifest\n");
+        return NULL;
+    }
+
     if (manager_manifest_parse(raw, raw_len, MANAGER_ALLOWED_URL_PREFIX,
-                               &parsed, err, sizeof(err)) != 0) {
+                               parsed, err, sizeof(err)) != 0) {
+        free(parsed);
         free(raw);
         pthread_mutex_lock(&g_lock);
         g_manifest_loading = 0;
@@ -163,14 +189,15 @@ static void *refresh_worker(void *arg) {
     free(raw);
 
     pthread_mutex_lock(&g_lock);
-    g_manifest = parsed;
+    g_manifest = *parsed;
     g_manifest_loaded = 1;
     g_manifest_loading = 0;
     g_manifest_error[0] = '\0';
     pthread_mutex_unlock(&g_lock);
 
     installer_log("[WKMG] Manifest ready: %s (%zu profiles)\n",
-                  parsed.tag, parsed.profile_count);
+                  parsed->tag, parsed->profile_count);
+    free(parsed);
     return NULL;
 }
 
@@ -194,10 +221,7 @@ void manager_http_start_refresh(void) {
     g_manifest_error[0] = '\0';
     pthread_mutex_unlock(&g_lock);
 
-    pthread_t th;
-    if (pthread_create(&th, NULL, refresh_worker, NULL) == 0) {
-        pthread_detach(th);
-    } else {
+    if (spawn_detached_thread(refresh_worker, NULL) != 0) {
         pthread_mutex_lock(&g_lock);
         g_manifest_loading = 0;
         snprintf(g_manifest_error, sizeof(g_manifest_error), "Unable to start refresh thread");
@@ -384,8 +408,7 @@ static int start_batch_job(const char *action,
     g_job.total = count;
     pthread_mutex_unlock(&g_lock);
 
-    pthread_t th;
-    if (pthread_create(&th, NULL, batch_worker, args) != 0) {
+    if (spawn_detached_thread(batch_worker, args) != 0) {
         free(args);
         pthread_mutex_lock(&g_lock);
         g_job.running = 0;
@@ -394,7 +417,6 @@ static int start_batch_job(const char *action,
         snprintf(err_buf, err_cap, "Failed to start worker thread");
         return -1;
     }
-    pthread_detach(th);
     return 0;
 }
 
@@ -402,16 +424,23 @@ static int start_batch_job(const char *action,
 
 static char *build_status_json(void) {
     char *buf = (char *)malloc(STATUS_JSON_CAP);
-    if (!buf) return NULL;
+    ManagerManifest *m_copy = (ManagerManifest *)malloc(sizeof(*m_copy));
+    ManagerJobState *j_copy = (ManagerJobState *)malloc(sizeof(*j_copy));
+    if (!buf || !m_copy || !j_copy) {
+        free(buf);
+        free(m_copy);
+        free(j_copy);
+        return NULL;
+    }
     StrBuf sb = { buf, 0, STATUS_JSON_CAP };
 
     pthread_mutex_lock(&g_lock);
-    ManagerManifest m_copy = g_manifest;
+    *m_copy = g_manifest;
     int m_loaded = g_manifest_loaded;
     int m_loading = g_manifest_loading;
     char m_err[192];
     snprintf(m_err, sizeof(m_err), "%s", g_manifest_error);
-    ManagerJobState j_copy = g_job;
+    *j_copy = g_job;
     pthread_mutex_unlock(&g_lock);
 
     const char *m_state = m_loading ? "loading" : (m_loaded ? "ready" : (m_err[0] ? "error" : "idle"));
@@ -423,11 +452,11 @@ static char *build_status_json(void) {
     sb_appendf(&sb, ",\"manifest_error\":");
     sb_append_jstr(&sb, m_err);
     sb_appendf(&sb, ",\"release_version\":");
-    sb_append_jstr(&sb, m_loaded ? m_copy.version : "");
+    sb_append_jstr(&sb, m_loaded ? m_copy->version : "");
     sb_appendf(&sb, ",\"release_tag\":");
-    sb_append_jstr(&sb, m_loaded ? m_copy.tag : "");
+    sb_append_jstr(&sb, m_loaded ? m_copy->tag : "");
     sb_appendf(&sb, ",\"generated_at\":");
-    sb_append_jstr(&sb, m_loaded ? m_copy.generated_at : "");
+    sb_append_jstr(&sb, m_loaded ? m_copy->generated_at : "");
 
     /* Profiles merged with local /user/app scan */
     sb_appendf(&sb, ",\"profiles\":[");
@@ -437,13 +466,13 @@ static char *build_status_json(void) {
     size_t counted_n = 0;
 
     if (m_loaded) {
-        for (size_t i = 0; i < m_copy.profile_count; i++) {
-            const ManagerProfile *p = &m_copy.profiles[i];
+        for (size_t i = 0; i < m_copy->profile_count; i++) {
+            const ManagerProfile *p = &m_copy->profiles[i];
             InstalledApp inst;
             (void)manager_scan_installed(MANAGER_APPS_ROOT, p->title_id, &inst);
-            const ManagerProfile *matched = manager_match_installed_variant(&m_copy, &inst);
+            const ManagerProfile *matched = manager_match_installed_variant(m_copy, &inst);
             int is_active = inst.installed && matched && strcmp(matched->id, p->id) == 0;
-            int update_avail = is_active && (inst.legacy || strcmp(inst.version, m_copy.version) != 0);
+            int update_avail = is_active && (inst.legacy || strcmp(inst.version, m_copy->version) != 0);
 
             int already_counted = 0;
             for (size_t k = 0; k < counted_n; k++) {
@@ -455,7 +484,7 @@ static char *build_status_json(void) {
             if (!already_counted && inst.installed) {
                 snprintf(counted_tids[counted_n++], 16, "%s", p->title_id);
                 installed_total++;
-                if (inst.legacy || strcmp(inst.version, m_copy.version) != 0) {
+                if (inst.legacy || strcmp(inst.version, m_copy->version) != 0) {
                     updates_total++;
                 }
             }
@@ -516,22 +545,22 @@ static char *build_status_json(void) {
 
     /* Job status */
     sb_appendf(&sb, ",\"job\":{\"running\":%s,\"action\":",
-               j_copy.running ? "true" : "false");
-    sb_append_jstr(&sb, j_copy.action);
+               j_copy->running ? "true" : "false");
+    sb_append_jstr(&sb, j_copy->action);
     sb_appendf(&sb, ",\"stage\":");
-    sb_append_jstr(&sb, j_copy.stage);
+    sb_append_jstr(&sb, j_copy->stage);
     sb_appendf(&sb, ",\"total\":%zu,\"completed\":%zu,\"failed\":%zu,"
                "\"current_index\":%zu,\"current_id\":",
-               j_copy.total, j_copy.completed, j_copy.failed, j_copy.current_index);
-    sb_append_jstr(&sb, j_copy.current_id);
+               j_copy->total, j_copy->completed, j_copy->failed, j_copy->current_index);
+    sb_append_jstr(&sb, j_copy->current_id);
     sb_appendf(&sb, ",\"current_name\":");
-    sb_append_jstr(&sb, j_copy.current_name);
+    sb_append_jstr(&sb, j_copy->current_name);
     sb_appendf(&sb, ",\"bytes_done\":%zu,\"bytes_total\":%zu,\"summary\":",
-               j_copy.bytes_done, j_copy.bytes_total);
-    sb_append_jstr(&sb, j_copy.summary);
+               j_copy->bytes_done, j_copy->bytes_total);
+    sb_append_jstr(&sb, j_copy->summary);
     sb_appendf(&sb, ",\"results\":[");
-    for (size_t i = 0; i < j_copy.result_count; i++) {
-        const ManagerJobResult *r = &j_copy.results[i];
+    for (size_t i = 0; i < j_copy->result_count; i++) {
+        const ManagerJobResult *r = &j_copy->results[i];
         if (i > 0) sb_appendf(&sb, ",");
         sb_appendf(&sb, "{\"id\":");
         sb_append_jstr(&sb, r->id);
@@ -545,6 +574,8 @@ static char *build_status_json(void) {
     }
     sb_appendf(&sb, "]}}");
 
+    free(m_copy);
+    free(j_copy);
     return buf;
 }
 
@@ -685,19 +716,26 @@ enum MHD_Result manager_http_on_request(void *cls,
 
         if (strcmp(url, "/api/update-all") == 0) {
             int force = manager_parse_force_request(st->body, st->len);
+            ManagerManifest *m_copy = (ManagerManifest *)malloc(sizeof(*m_copy));
+            if (!m_copy) {
+                return queue_error_json(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, origin,
+                                        "Out of memory");
+            }
             pthread_mutex_lock(&g_lock);
             int loaded = g_manifest_loaded;
-            ManagerManifest m_copy = g_manifest;
+            if (loaded) *m_copy = g_manifest;
             pthread_mutex_unlock(&g_lock);
 
             if (!loaded) {
+                free(m_copy);
                 return queue_error_json(conn, MHD_HTTP_CONFLICT, origin,
                                         "Manifest is not loaded yet");
             }
 
             char ids[MANAGER_MAX_PROFILES][48];
-            size_t count = manager_plan_update_all(&m_copy, MANAGER_APPS_ROOT, force,
+            size_t count = manager_plan_update_all(m_copy, MANAGER_APPS_ROOT, force,
                                                    ids, MANAGER_MAX_PROFILES);
+            free(m_copy);
             if (count == 0) {
                 return queue_json(conn, MHD_HTTP_OK, origin,
                                   "{\"ok\":true,\"queued\":0,\"message\":\"All installed apps are already up to date\"}",
