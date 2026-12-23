@@ -119,8 +119,12 @@ submodule:
   PS5 SDK. Both installers compile remote-loader's `installer/common` sources;
   product-specific main loops and HTTP routing stay in their own repositories.
   The native build replaces the shared WebKit cleaner with
-  `src/webkit_cleaner.c`, which uses `lstat()` and never follows symlinks while
-  deleting browser data. `Dockerfile.sdk` builds the SDK image with
+  `src/webkit_cleaner.c`, which closes `SceNKWebProcess` first (via `src/main.c`)
+  and surgically deletes only the active installer's loopback origin
+  (`http_127.0.0.1_<port>` / `http_localhost_<port>`) from
+  `appcache/ApplicationCache.db` using SQLite (with `lstat()` symlink refusal,
+  bounded paths, and corrupt-DB-only fallback) so other WebKit shortcuts and
+  cookies are never wiped. `Dockerfile.sdk` builds the SDK image with
   `libmicrohttpd`, `mbedTLS`, `libcurl`, and the Mozilla CA bundle.
 - `make manager`: embed `frontend/manager/index.html` (with inlined `assets/*.svg`
   icons) and the Mozilla CA bundle via `tools/gen_manager_assets.py`, then compile
@@ -259,9 +263,11 @@ generation. `tools/test_modular_build.py` verifies a clean Wobkot/Relapse
 staging tree with no Poops or Lua runtime and no on-screen logs/HUD.
 `tools/test_http_policy.py` checks the loopback server's origin allow-list
 (including per-profile port isolation) and POST-only action gate,
-`tools/test_webkit_cleaner.py` checks that the native cleaner does not follow
-symlinks or truncate long paths, `tools/test_browser_close.py` verifies the
-`SceNKWebProcess` detection and `libSceShellUIUtil` home-navigation close flow,
+`tools/test_webkit_cleaner.py` checks surgical per-origin SQLite cleanup of
+`ApplicationCache.db` (preserving sibling origins, cookies, and resource-load
+statistics), symlink/path-traversal refusal, and corrupt-DB-only fallback,
+`tools/test_browser_close.py` verifies the
+`SceNKWebProcess` detection, `wkal_wait_browser_closed()` polling, and `libSceShellUIUtil` home-navigation close flow,
 `tools/test_app_suppress.py` verifies duplicate-shortcut marker creation,
 existing-directory uninstallation, symlink refusal, and marker-only cleanup on
 uninstall, `tools/test_shellcore_guard.py` checks the `SceShellCore` signature matcher,

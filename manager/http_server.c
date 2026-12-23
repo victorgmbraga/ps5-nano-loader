@@ -289,7 +289,8 @@ static void *batch_worker(void *arg) {
      * child installer ELF gets a fresh, uncontested PS5 browser session. */
     usleep(400000);
     (void)wkal_close_browser();
-    usleep(800000);
+    (void)wkal_wait_browser_closed(6000u);
+    usleep(500000);
 
     if (manager_mkdir_p(MANAGER_TMP_DIR) != 0) {
         installer_log("[WKMG] Warning: mkdir %s failed\n", MANAGER_TMP_DIR);
@@ -376,7 +377,8 @@ static void *batch_worker(void *arg) {
         pthread_mutex_unlock(&g_lock);
 
         if (i + 1 < args->count) {
-            usleep(1500000);
+            (void)wkal_wait_browser_closed(8000u);
+            usleep(700000);
         }
     }
 
@@ -399,7 +401,8 @@ static void *batch_worker(void *arg) {
     installer_notify("PS5 Nano Loader: %s", toast);
 
     /* Re-open Manager UI in the PS5 browser so the user sees the final report. */
-    usleep(800000);
+    (void)wkal_wait_browser_closed(5000u);
+    usleep(500000);
     if (atomic_load(&g_manager_keep_running)) {
         char url[128];
         snprintf(url, sizeof(url), "http://127.0.0.1:%d/", MANAGER_PORT);
